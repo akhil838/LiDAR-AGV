@@ -135,10 +135,10 @@ const LIDAR_POS: Vec3 = [20 * MM, (LIDAR_DECK_MM + GROUND_MM) * MM, 0]
 const LIDAR_LASER_Y = LIDAR_POS[1] + 0.31
 
 // Radxa Cubie A7A (official GLB, Y-up mm) is tipped 90° in the loader so the
-// board lies flat, components up. It sits low on the rear-left side area on
-// the deck, behind the RPLIDAR so it never blocks the scan head.
-const DECK_Y = (LIDAR_DECK_MM + GROUND_MM) * MM
-const BOARD_POS: Vec3 = [-90 * MM, DECK_Y, 39 * MM]
+// board lies flat, components up, then yawed 90° so its 85 mm length lies
+// along the car and its 56 mm width fits the right-front tub side bay. It sits
+// on the tub floor like the LiPo, ahead of the rear-shifted ESC.
+const BOARD_POS: Vec3 = P(17, 51.3, 8)
 
 /* ------------------------------------------------------------------ */
 
@@ -344,20 +344,20 @@ function Wheel({ x, side, z, assemble }: (typeof WHEELS)[number]) {
 /* ------------------------------------------------------------------ */
 
 const WIRES: { pts: Vec3[]; color: ColorKey; radius: number }[] = [
-  // LiPo terminals -> ESC main leads
-  { pts: [P(14, 47, 30), P(6, 46, 38), P(-4, 50, 30), P(-10, 50, 25)], color: 'wireRed', radius: 0.014 },
-  { pts: [P(14, 55, 29), P(5, 55, 35), P(-5, 55, 28), P(-11, 55, 24)], color: 'wireBlack', radius: 0.014 },
-  // ESC -> motor three phase
-  { pts: [P(-20, 45, 23), P(-48, 38, 42), P(-78, 32, 62), P(-102, 26, 72)], color: 'wireWhite', radius: 0.009 },
-  { pts: [P(-22, 50, 23), P(-50, 43, 44), P(-80, 37, 64), P(-104, 31, 73)], color: 'wireBlack', radius: 0.009 },
-  { pts: [P(-19, 55, 22), P(-47, 48, 40), P(-77, 42, 60), P(-101, 36, 70)], color: 'wireYellow', radius: 0.009 },
-  // ESC signal -> flat Radxa board (front-inboard edge)
-  { pts: [P(-16, 66, 25), P(-30, 46, 32), P(-42, 8, 58), P(-50, -14, 66)], color: 'wireWhite', radius: 0.008 },
-  // LiDAR UART + 5V -> Radxa (adapter exits the +X side of the base)
-  { pts: [P(74, 2, 57), P(30, -14, 60), P(-8, -28, 58), P(-42, -28, 64)], color: 'wireRed', radius: 0.01 },
-  { pts: [P(73, -2, 56), P(29, -18, 59), P(-9, -32, 57), P(-44, -32, 63)], color: 'wireBlack', radius: 0.01 },
-  // Servo lead -> Radxa
-  { pts: [P(46, -54, 46), P(18, -60, 54), P(-14, -52, 58), P(-40, -34, 63)], color: 'wireGreen', radius: 0.009 },
+  // Left-rear LiPo terminals -> rear-shifted right-rear ESC main leads
+  { pts: [P(-10, -48, 21), P(-16, -36, 42), P(-26, -22, 53), P(-35, 0, 55), P(-39, 20, 52), P(-40, 38, 34), P(-37, 46, 23)], color: 'wireRed', radius: 0.014 },
+  { pts: [P(-10, -60, 15), P(-16, -44, 40), P(-26, -26, 51), P(-35, -4, 53), P(-39, 16, 50), P(-40, 42, 32), P(-38, 54, 23)], color: 'wireBlack', radius: 0.014 },
+  // ESC -> right-rear elevated motor, three phase
+  { pts: [P(-48, 45, 23), P(-68, 38, 44), P(-90, 32, 62), P(-106, 25, 73)], color: 'wireWhite', radius: 0.009 },
+  { pts: [P(-50, 50, 23), P(-70, 43, 46), P(-92, 37, 64), P(-108, 30, 74)], color: 'wireBlack', radius: 0.009 },
+  { pts: [P(-47, 55, 22), P(-67, 48, 42), P(-89, 42, 60), P(-105, 35, 71)], color: 'wireYellow', radius: 0.009 },
+  // ESC signal -> flat Radxa board rear edge
+  { pts: [P(-34, 48, 22), P(-30, 48, 28), P(-25, 50, 29)], color: 'wireWhite', radius: 0.008 },
+  // LiDAR UART + 5V -> Radxa top edge (adapter exits the +X side of the base)
+  { pts: [P(74, 2, 57), P(76, 16, 55), P(66, 36, 46), P(58, 52, 32), P(54, 58, 29)], color: 'wireRed', radius: 0.01 },
+  { pts: [P(73, -2, 56), P(75, 12, 54), P(65, 32, 45), P(57, 48, 31), P(53, 54, 29)], color: 'wireBlack', radius: 0.01 },
+  // Servo lead -> Radxa top surface, routed behind the LiDAR base
+  { pts: [P(46, -54, 46), P(30, -62, 53), P(0, -58, 54), P(-20, -44, 55), P(-25, -18, 56), P(-25, 6, 56), P(-22, 26, 55), P(-16, 40, 52), P(-8, 48, 40), P(-2, 50, 29)], color: 'wireGreen', radius: 0.009 },
 ]
 
 export function CarModel({ store }: { store: SceneStore }) {
@@ -429,18 +429,21 @@ export function CarModel({ store }: { store: SceneStore }) {
         <ScanRings store={store} position={[LIDAR_POS[0], LIDAR_LASER_Y, LIDAR_POS[2]]} />
 
         {/* ---------- 03 · Radxa compute board ---------- */}
-        {/* 113.7 x 115.8 mm official board tipped flat (components up) on
-            the rear-left side area of the deck, low and behind the RPLIDAR. */}
+        {/* 85 x 56 mm PCB (58.6 x 88.6 mm overall with ports), tipped flat
+            components up and yawed 90° to sit low in the right-front tub bay
+            where the LiPo used to be, ahead of the ESC. */}
         <PartGroup
           pos={BOARD_POS}
+          rot={[0, Math.PI / 2, 0]}
           assemble={[0.355, 0.445]}
-          explode={[0.1, 1.45, 0.45]}
+          explode={[0.55, 1.35, -0.75]}
         >
           <GltfPart url="/models/radxa_cubie_a7a_v1.10.glb" color="boardGreen" mode="mm-flat" />
         </PartGroup>
 
         {/* ---------- 04 · propulsion, steering & wiring ---------- */}
-        {/* A2212 transverse motor: Ø27.5 x 30 mm body, pinion toward centreline */}
+        {/* A2212 transverse motor on the right-rear elevated mount:
+            Ø27.5 x 30 mm body, pinion toward centreline */}
         <PartGroup
           pos={P(-112, 28, 74)}
           rot={[Math.PI / 2, 0, 0]}
@@ -461,8 +464,9 @@ export function CarModel({ store }: { store: SceneStore }) {
           <Prim geo={box(0.36, 0.3, 0.07)} color="carbon" pos={[0, 0, -0.22]} />
         </PartGroup>
 
-        {/* 30A ESC on the right-rear floor of the tub */}
-        <PartGroup pos={P(-27, 54, 15)} assemble={[0.492, 0.555]} explode={[-0.1, 0.75, -0.9]}>
+        {/* 30A ESC on the right-rear floor, shifted aft to leave the
+            right-front bay free for the flat Radxa board */}
+        <PartGroup pos={P(-56, 54, 15)} assemble={[0.492, 0.555]} explode={[-0.1, 0.75, -0.9]}>
           <Prim geo={box(0.5, 0.13, 0.38)} color="escBlack" />
           <Prim geo={box(0.36, 0.03, 0.28)} color="darkMetal" pos={[0, 0.08, 0]} />
           {[-0.09, -0.03, 0.03, 0.09].map((z) => (
@@ -473,8 +477,9 @@ export function CarModel({ store }: { store: SceneStore }) {
           <Prim geo={box(0.2, 0.035, 0.1)} color="portSilver" pos={[-0.1, 0.07, -0.1]} />
         </PartGroup>
 
-        {/* 3S LiPo pack low in the right-front side of the tub */}
-        <PartGroup pos={P(55, 54, 17.25)} assemble={[0.505, 0.57]} explode={[0.75, 0.95, -0.55]}>
+        {/* 3S LiPo pack low in the left-rear side of the tub, opposite the
+            Radxa board, terminals facing forward toward the ESC */}
+        <PartGroup pos={P(-58, -54, 17.25)} rot={[0, Math.PI, 0]} assemble={[0.505, 0.57]} explode={[-0.55, 0.95, 0.65]}>
           <Prim geo={box(0.78, 0.17, 0.254)} color="battery" />
           <Prim geo={box(0.5, 0.012, 0.17)} color="batteryLabel" pos={[0.04, 0.091, 0]} />
           <Prim geo={box(0.02, 0.13, 0.24)} color="darkMetal" pos={[-0.4, 0, 0]} />
