@@ -43,12 +43,13 @@ export function Nav() {
       <div className="nav-inner">
         <a href="#top" className="nav-brand" aria-label="Back to top">
           <span className="nav-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-              <circle cx="12" cy="12" r="8" opacity="0.35" />
-              <path d="M12 20a8 8 0 0 1-8-8" />
-              <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-              <path d="M12 12 19.2 4.8" stroke="var(--accent)" />
-              <circle cx="19.9" cy="4.1" r="1.5" fill="var(--accent)" stroke="none" />
+            <svg viewBox="0 0 24 24">
+              <path
+                fill="currentColor"
+                fillRule="evenodd"
+                d="M12 3 20.25 21H16.5L14.625 16.5H9.375L7.5 21H3.75Z M12 9.75 13.875 14.25H10.125Z"
+              />
+              <path fill="var(--accent)" d="M10.125 14.25h3.75l.75 2.25h-5.25z" />
             </svg>
           </span>
           <span className="nav-brand-text">
