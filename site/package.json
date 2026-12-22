@@ -1,5 +1,5 @@
 {
-  "name": "agv-lidar-build-log",
+  "name": "lidar-agv-build-log",
   "private": true,
   "version": "1.0.0",
   "type": "module",
