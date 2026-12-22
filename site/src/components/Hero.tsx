@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { EASE } from './Reveal'
+import { asset } from '../asset'
 
 const TICKER = [
   'RPLIDAR A1 · 360° / 12 M',
@@ -127,7 +128,7 @@ function Blueprint() {
             {/* isometric assembly drawing, generated from the CAD model */}
             <image
               className="bp-draw"
-              href="/blueprint/iso.png"
+              href={asset('/blueprint/iso.png')}
               x="90"
               y="0"
               width="650"
@@ -140,7 +141,7 @@ function Blueprint() {
             <image
               className="bp-draw"
               style={{ animationDelay: '0.22s' }}
-              href="/blueprint/side.png"
+              href={asset('/blueprint/side.png')}
               x="16"
               y="424"
               width="290"

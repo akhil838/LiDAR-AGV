@@ -1,3 +1,5 @@
+import { asset } from './asset'
+
 export type BuildStep = {
   id: string
   index: string
@@ -151,7 +153,7 @@ export const HARDWARE = [
     id: 'lidar',
     name: 'RPLIDAR A1',
     tag: '2D LiDAR · 360° · UART · 0.15–12 m',
-    img: '/parts/lidar.png',
+    img: asset('/parts/lidar.png'),
     alt: 'SLAMTEC RPLIDAR A1 360-degree LiDAR scanner',
   },
   {
@@ -159,7 +161,7 @@ export const HARDWARE = [
     id: 'radxa',
     name: 'Radxa Cubie A7A',
     tag: 'SBC · A733 · 3 TOPS NPU · ROS 2',
-    img: '/parts/radxa.png',
+    img: asset('/parts/radxa.png'),
     alt: 'Radxa Cubie A7A single-board computer',
   },
   {
@@ -167,7 +169,7 @@ export const HARDWARE = [
     id: 'motor',
     name: '1300KV BLDC Motor',
     tag: 'A2212 outrunner · 2S–4S · 28 A max',
-    img: '/parts/motor.png',
+    img: asset('/parts/motor.png'),
     alt: 'Gold A2212 brushless outrunner motor',
   },
   {
@@ -175,7 +177,7 @@ export const HARDWARE = [
     id: 'esc',
     name: '30A Bi-directional ESC',
     tag: '5 V / 2 A BEC · PWM throttle input',
-    img: '/parts/esc.png',
+    img: asset('/parts/esc.png'),
     alt: 'Yellow 30A brushless electronic speed controller with leads',
   },
   {
@@ -183,7 +185,7 @@ export const HARDWARE = [
     id: 'servo',
     name: 'MG90S Micro Servo',
     tag: 'Steering · 0–180° · metal gear · PWM',
-    img: '/parts/servo.png',
+    img: asset('/parts/servo.png'),
     alt: 'MG90S metal-gear micro servo with leads',
   },
   {
@@ -191,7 +193,7 @@ export const HARDWARE = [
     id: 'lipo',
     name: 'LiPo Battery Pack',
     tag: '2S–4S · 11.1 V 3S · XT60 · 4WD chassis',
-    img: '/parts/lipo.png',
+    img: asset('/parts/lipo.png'),
     alt: 'Tattu 3S 11.1 V lithium polymer battery pack',
   },
 ]
@@ -199,12 +201,12 @@ export const HARDWARE = [
 export type Photo = { src: string; title: string; meta: string; span: 'wide' | 'tall' }
 
 export const PHOTOS: Photo[] = [
-  { src: '/photos/side.jpg', title: 'Profile, loaded deck', meta: 'LiDAR centre · red Radxa board · 1300KV motor at rear', span: 'wide' },
-  { src: '/photos/top.jpg', title: 'Top-down, chassis only', meta: 'Orange BLDC motor, red Radxa board, RPLIDAR A1', span: 'tall' },
-  { src: '/photos/rear-three-quarter.jpg', title: 'Profile, far side', meta: 'Red Radxa board, gold motor, white ESC mount', span: 'wide' },
-  { src: '/photos/front-low.jpg', title: 'Front elevation', meta: 'Knobby tyres, suspension arms, bumper bar', span: 'tall' },
-  { src: '/photos/front.jpg', title: 'Three-quarter, room test', meta: 'Unpowered prototype on the floor', span: 'tall' },
-  { src: '/photos/rear-side.jpg', title: 'High three-quarter', meta: 'Radxa board, red wiring and LiDAR turret', span: 'tall' },
-  { src: '/photos/nose.jpg', title: 'Nose-on, raised view', meta: 'Bumper plate, steering knuckles, turret', span: 'tall' },
-  { src: '/photos/three-quarter.jpg', title: 'Rear three-quarter', meta: 'Gold motor on its mount, LiDAR, Radxa board', span: 'tall' },
+  { src: asset('/photos/side.jpg'), title: 'Profile, loaded deck', meta: 'LiDAR centre · red Radxa board · 1300KV motor at rear', span: 'wide' },
+  { src: asset('/photos/top.jpg'), title: 'Top-down, chassis only', meta: 'Orange BLDC motor, red Radxa board, RPLIDAR A1', span: 'tall' },
+  { src: asset('/photos/rear-three-quarter.jpg'), title: 'Profile, far side', meta: 'Red Radxa board, gold motor, white ESC mount', span: 'wide' },
+  { src: asset('/photos/front-low.jpg'), title: 'Front elevation', meta: 'Knobby tyres, suspension arms, bumper bar', span: 'tall' },
+  { src: asset('/photos/front.jpg'), title: 'Three-quarter, room test', meta: 'Unpowered prototype on the floor', span: 'tall' },
+  { src: asset('/photos/rear-side.jpg'), title: 'High three-quarter', meta: 'Radxa board, red wiring and LiDAR turret', span: 'tall' },
+  { src: asset('/photos/nose.jpg'), title: 'Nose-on, raised view', meta: 'Bumper plate, steering knuckles, turret', span: 'tall' },
+  { src: asset('/photos/three-quarter.jpg'), title: 'Rear three-quarter', meta: 'Gold motor on its mount, LiDAR, Radxa board', span: 'tall' },
 ]

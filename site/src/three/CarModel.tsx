@@ -13,6 +13,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { applyColorMix, MATERIALS, type ColorKey } from './palette'
+import { asset } from '../asset'
 import {
   box,
   buildGeometry,
@@ -223,7 +224,7 @@ function loadModel(url: string, color: ColorKey, mode: LoadMode): Promise<THREE.
   const key = `${url}|${color}|${mode}`
   let cached = modelCache.get(key)
   if (!cached) {
-    const draco = new DRACOLoader().setDecoderPath('/draco/')
+    const draco = new DRACOLoader().setDecoderPath(asset('/draco/'))
     const loader = new GLTFLoader().setDRACOLoader(draco)
     const { promise, resolve, reject } = Promise.withResolvers<THREE.Group>()
     loader.load(
@@ -333,8 +334,8 @@ function Wheel({ x, side, z, assemble }: (typeof WHEELS)[number]) {
       assemble={assemble}
       explode={[x * 0.14, 0.18, side * 1.15]}
     >
-      <GltfPart url="/models/wheel_tire.glb" color="tire" />
-      <GltfPart url="/models/wheel_rim.glb" color="wheelMetal" />
+      <GltfPart url={asset('/models/wheel_tire.glb')} color="tire" />
+      <GltfPart url={asset('/models/wheel_rim.glb')} color="wheelMetal" />
     </PartGroup>
   )
 }
@@ -391,7 +392,7 @@ export function CarModel({ store }: { store: SceneStore }) {
         {/* ---------- 01 · printed chassis & rolling gear ---------- */}
         {CHASSIS_GROUPS.map((g) => (
           <PartGroup key={g.id} assemble={g.assemble} explode={g.explode}>
-            <GltfPart url={`/models/chassis_${g.id}.glb`} color={g.color} />
+            <GltfPart url={asset(`/models/chassis_${g.id}.glb`)} color={g.color} />
             {g.id === 'steering' &&
               STEERING_RODS.map((rod, i) => (
                 <Prim key={i} geo={tube(rod.pts, rod.radius)} color="steel" />
@@ -420,9 +421,9 @@ export function CarModel({ store }: { store: SceneStore }) {
         {/* RPLIDAR A1: fixed base (bottom lid, PCBs, motor, belt, standoffs)
             stays put; only the turret / rotating head spins about Y. */}
         <PartGroup pos={LIDAR_POS} assemble={[0.225, 0.305]} explode={[0, 1.9, 0]}>
-          <GltfPart url="/models/rplidar_a1_static.glb" color="lidarBase" />
+          <GltfPart url={asset('/models/rplidar_a1_static.glb')} color="lidarBase" />
           <LidarSpinner store={store}>
-            <GltfPart url="/models/rplidar_a1_head.glb" color="lidarCap" />
+            <GltfPart url={asset('/models/rplidar_a1_head.glb')} color="lidarCap" />
           </LidarSpinner>
         </PartGroup>
 
@@ -438,7 +439,7 @@ export function CarModel({ store }: { store: SceneStore }) {
           assemble={[0.355, 0.445]}
           explode={[0.55, 1.35, -0.75]}
         >
-          <GltfPart url="/models/radxa_cubie_a7a_v1.10.glb" color="boardGreen" mode="mm-flat" />
+          <GltfPart url={asset('/models/radxa_cubie_a7a_v1.10.glb')} color="boardGreen" mode="mm-flat" />
         </PartGroup>
 
         {/* ---------- 04 · propulsion, steering & wiring ---------- */}
