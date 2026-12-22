@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion, useScroll, useSpring } from 'motion/react'
 
-// TODO: point this at the project repository once the link is available
-const REPO_URL = '#'
+const REPO_URL = 'https://github.com/akhil838/LiDAR-AGV'
 
 const LINKS = [
   { href: '#build', label: 'Build log', primary: true },
