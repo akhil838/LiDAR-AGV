@@ -14,3 +14,9 @@ site/dist/
 
 # Large raw CAD/reference downloads (analysis notes are in docs/part-analysis.md)
 docs/official/
+
+# Non-site project material (kept locally, never committed)
+/Major Project Report - Revised.docx
+/Major project Paper v5.1.2.pdf
+/PHOTO-2026-02-17-*.jpg
+/docs/part-analysis.md
