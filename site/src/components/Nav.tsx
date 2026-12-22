@@ -5,7 +5,7 @@ const LINKS = [
   { href: '#build', label: 'Build log', primary: true },
   { href: '#stack', label: 'Stack' },
   { href: '#results', label: 'Results' },
-  { href: '#hardware', label: 'Hardware' },
+  { href: '#hardware', label: 'Schematics' },
   { href: '#photos', label: 'Photos' },
   { href: '#credits', label: 'Notes' },
 ]

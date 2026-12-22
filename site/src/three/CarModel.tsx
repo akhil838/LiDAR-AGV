@@ -4,13 +4,24 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { applyColorMix, MATERIALS, type ColorKey } from './palette'
-import { box, buildGeometry, cyl, smooth, sph, tor, tube, type GeoSpec, type Vec3 } from './helpers'
+import {
+  box,
+  buildGeometry,
+  cyl,
+  smooth,
+  tube,
+  type GeoSpec,
+  type Vec3,
+} from './helpers'
 
 export type SceneStore = { progress: number; colorMix: number }
 
@@ -19,16 +30,13 @@ type PartMeta = {
   assemble: [number, number]
   explode: Vec3
   explodeRot: Vec3
-  edgeMat: THREE.LineBasicMaterial
   basePos: Vec3
   baseRot: Vec3
-  bright: number
 }
 
 type Registry = { items: PartMeta[] }
 
 const SceneCtx = createContext<{ store: SceneStore; registry: Registry } | null>(null)
-const EdgeMatCtx = createContext<THREE.LineBasicMaterial | null>(null)
 
 export function createSceneStore(): SceneStore {
   return { progress: 0, colorMix: 0 }
@@ -36,7 +44,7 @@ export function createSceneStore(): SceneStore {
 
 /* ------------------------------------------------------------------ */
 /*  Declarative part system: every group flies in from an exploded      */
-/*  wireframe position, then the whole car crossfades to opaque colour. */
+/*  position, then the whole car crossfades from monochrome to colour.  */
 /* ------------------------------------------------------------------ */
 
 type PartGroupProps = {
@@ -46,6 +54,7 @@ type PartGroupProps = {
   assemble: [number, number]
   explode?: Vec3
   explodeRot?: Vec3
+  scale?: Vec3 | number
 }
 
 function PartGroup({
@@ -55,20 +64,10 @@ function PartGroup({
   assemble,
   explode = [0, 0, 0],
   explodeRot = [0, 0, 0],
+  scale = 1,
 }: PartGroupProps) {
   const scene = useContext(SceneCtx)
   const ref = useRef<THREE.Group>(null)
-  const edgeMat = useMemo(
-    () =>
-      new THREE.LineBasicMaterial({
-        color: '#E7E3D8',
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    [],
-  )
 
   useEffect(() => {
     if (!scene) return
@@ -77,10 +76,8 @@ function PartGroup({
       assemble,
       explode,
       explodeRot,
-      edgeMat,
       basePos: pos,
       baseRot: rot,
-      bright: 0.6,
     }
     scene.registry.items.push(meta)
     return () => {
@@ -92,8 +89,8 @@ function PartGroup({
   }, [])
 
   return (
-    <group ref={ref} position={pos} rotation={rot}>
-      <EdgeMatCtx.Provider value={edgeMat}>{children}</EdgeMatCtx.Provider>
+    <group ref={ref} position={pos} rotation={rot} scale={scale}>
+      {children}
     </group>
   )
 }
@@ -104,25 +101,44 @@ type PrimProps = {
   pos?: Vec3
   rot?: Vec3
   scale?: Vec3 | number
-  threshold?: number
 }
 
-function Prim({ geo, color, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1, threshold = 20 }: PrimProps) {
-  const edgeMat = useContext(EdgeMatCtx)
-  const built = useMemo(() => {
-    const geometry = buildGeometry(geo)
-    const edges = new THREE.EdgesGeometry(geometry, threshold)
-    return { geometry, edges }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+function Prim({ geo, color, pos = [0, 0, 0], rot = [0, 0, 0], scale = 1 }: PrimProps) {
+  const geometry = useMemo(() => buildGeometry(geo), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <group position={pos} rotation={rot} scale={scale}>
-      <mesh geometry={built.geometry} material={MATERIALS[color]} />
-      <lineSegments geometry={built.edges} material={edgeMat ?? undefined} />
+      <mesh geometry={geometry} material={MATERIALS[color]} />
     </group>
   )
 }
+
+/* ------------------------------------------------------------------ */
+/*  Real CAD dimensions, baked to scene units.                         */
+/*  Source chassis frame (mm): +X = nose, +Y = right, +Z = up.         */
+/*  Scene frame: +X = nose, +Y = up, +Z = left, ground at y = 0.       */
+/* ------------------------------------------------------------------ */
+
+const MM = 0.0092
+const GROUND_MM = 50.93 - 24.0 // wheel radius - axle height
+const P = (x: number, y: number, z: number): Vec3 => [x * MM, (z + GROUND_MM) * MM, -y * MM]
+
+const AXLE_X = 129.5 * MM
+const AXLE_Y = (24.0 + GROUND_MM) * MM
+const WHEEL_HALF_MM = 22.17
+const FRONT_TRACK_Z = (99.0 + WHEEL_HALF_MM) * MM
+const REAR_TRACK_Z = (98.0 + WHEEL_HALF_MM) * MM
+const WHEEL_HALF_Z = WHEEL_HALF_MM * MM
+
+const LIDAR_DECK_MM = 52.5 // top of the cover strips
+const LIDAR_POS: Vec3 = [20 * MM, (LIDAR_DECK_MM + GROUND_MM) * MM, 0]
+const LIDAR_LASER_Y = LIDAR_POS[1] + 0.31
+
+// Radxa Cubie A7A (official GLB, Y-up mm) is tipped 90° in the loader so the
+// board lies flat, components up. It sits low on the rear-left side area on
+// the deck, behind the RPLIDAR so it never blocks the scan head.
+const DECK_Y = (LIDAR_DECK_MM + GROUND_MM) * MM
+const BOARD_POS: Vec3 = [-90 * MM, DECK_Y, 39 * MM]
 
 /* ------------------------------------------------------------------ */
 
@@ -130,12 +146,13 @@ function LidarSpinner({ store, children }: { store: SceneStore; children: ReactN
   const ref = useRef<THREE.Group>(null)
   useFrame((_, delta) => {
     if (!ref.current) return
-    ref.current.rotation.y += delta * (0.55 + store.colorMix * 8.5)
+    // Only the upper turret / head rotates. The base, belt, motor and PCB stay fixed.
+    ref.current.rotation.y += delta * (0.4 + store.colorMix * 5.2)
   })
   return <group ref={ref}>{children}</group>
 }
 
-function ScanRings({ store }: { store: SceneStore }) {
+function ScanRings({ store, position }: { store: SceneStore; position: Vec3 }) {
   const rings = useMemo(() => {
     const pts: THREE.Vector3[] = []
     for (let i = 0; i < 72; i++) {
@@ -162,7 +179,7 @@ function ScanRings({ store }: { store: SceneStore }) {
 
   useFrame(({ clock }) => {
     const p = store.progress
-    const appear = smooth(0.22, 0.32, p)
+    const appear = smooth(0.24, 0.34, p)
     const powered = smooth(0.78, 0.92, p)
     const t = clock.getElapsedTime()
     rings.forEach(({ line, mat }, i) => {
@@ -176,7 +193,7 @@ function ScanRings({ store }: { store: SceneStore }) {
   })
 
   return (
-    <group position={[0.35, 0.9, 0]}>
+    <group position={position}>
       {rings.map(({ line }, i) => (
         <primitive key={i} object={line} />
       ))}
@@ -185,74 +202,170 @@ function ScanRings({ store }: { store: SceneStore }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Wheels (tyre + rim + spokes + suspension arms all fly in as one)    */
+/*  Real CAD assets in public/models/ — all tessellated from the       */
+/*  downloaded sources, baked in shared scene units:                   */
+/*  · Printables 1:10 belted-rally chassis (fullassembly.stl groups)   */
+/*  · Printables RC wheel (tire.obj + rim.obj, Ø101.9 mm)              */
+/*  · RPLIDAR A1 Inventor IGES, split into fixed base + rotating head  */
+/*  · Radxa Cubie A7A V1.10 STEP (official, Y-up mm, recentred on load)*/
+/* ------------------------------------------------------------------ */
+
+type LoadMode = 'scene' | 'mm-yup' | 'mm-flat'
+
+const modelCache = new Map<string, Promise<THREE.Group>>()
+
+/** scene: positions are already baked in scene units.
+    mm-yup: recentre a Y-up mm asset on its bbox (X/Z centred, Y grounded),
+            keeping its upright orientation, then scale by MM.
+    mm-flat: same normalisation, but first tip the asset 90° about X so a
+             board modelled upright lies flat with its component side up. */
+function loadModel(url: string, color: ColorKey, mode: LoadMode): Promise<THREE.Group> {
+  const key = `${url}|${color}|${mode}`
+  let cached = modelCache.get(key)
+  if (!cached) {
+    const draco = new DRACOLoader().setDecoderPath('/draco/')
+    const loader = new GLTFLoader().setDRACOLoader(draco)
+    const { promise, resolve, reject } = Promise.withResolvers<THREE.Group>()
+    loader.load(
+      url,
+      (gltf) => {
+        const inner = gltf.scene
+        if (mode === 'mm-flat') inner.rotation.x = -Math.PI / 2
+        if (mode !== 'scene') {
+          inner.updateMatrixWorld(true)
+          const box = new THREE.Box3().setFromObject(inner)
+          const c = box.getCenter(new THREE.Vector3())
+          inner.position.set(-c.x, -box.min.y, -c.z)
+        }
+        const holder = new THREE.Group()
+        holder.add(inner)
+        holder.scale.setScalar(mode === 'scene' ? 1 : MM)
+        holder.traverse((o) => {
+          const mesh = o as THREE.Mesh
+          if (mesh.isMesh) mesh.material = MATERIALS[color]
+        })
+        resolve(holder)
+      },
+      undefined,
+      reject,
+    )
+    cached = promise
+    modelCache.set(key, cached)
+  }
+  return cached
+}
+
+function GltfPart({ url, color, mode = 'scene' }: { url: string; color: ColorKey; mode?: LoadMode }) {
+  const [model, setModel] = useState<THREE.Group | null>(null)
+  useEffect(() => {
+    let on = true
+    loadModel(url, color, mode)
+      .then((g) => {
+        // clone per instance so meshes reused in several groups (wheels) can
+        // live under multiple parents without being reparented to the last one
+        if (on) setModel(g.clone(true))
+      })
+      .catch(console.error)
+    return () => {
+      on = false
+    }
+  }, [url, color, mode])
+  if (!model) return null
+  return <primitive object={model} />
+}
+
+/* ------------------------------------------------------------------ */
+/*  Chassis layers from fullassembly.stl. Every GLB shares the same    */
+/*  assembled mm-space (Y-up, ground at 0), so groups only need an      */
+/*  explode translation — they land in exact CAD alignment.             */
+/* ------------------------------------------------------------------ */
+
+const CHASSIS_GROUPS: {
+  id: string
+  color: ColorKey
+  assemble: [number, number]
+  explode: Vec3
+}[] = [
+  { id: 'tub', color: 'tub', assemble: [0.025, 0.075], explode: [0, 0.22, 0] },
+  { id: 'frame', color: 'plateMetalDark', assemble: [0.055, 0.105], explode: [0, 0.52, 0] },
+  { id: 'diffmounts', color: 'plateMetal', assemble: [0.065, 0.105], explode: [0, 0.36, 0] },
+  { id: 'suspension_rl', color: 'carbon', assemble: [0.07, 0.13], explode: [-0.16, 0.26, 1.12] },
+  { id: 'suspension_rr', color: 'carbon', assemble: [0.075, 0.135], explode: [-0.16, 0.26, -1.12] },
+  { id: 'suspension_fl', color: 'carbon', assemble: [0.085, 0.145], explode: [0.16, 0.26, 1.12] },
+  { id: 'suspension_fr', color: 'carbon', assemble: [0.09, 0.15], explode: [0.16, 0.26, -1.12] },
+  { id: 'towers', color: 'carbon', assemble: [0.1, 0.155], explode: [0, 0.8, 0] },
+  { id: 'steering', color: 'plateMetalDark', assemble: [0.112, 0.17], explode: [0.35, 0.52, 0.12] },
+  { id: 'bumper_front', color: 'tire', assemble: [0.126, 0.18], explode: [0.9, 0.2, 0] },
+  { id: 'bumper_rear', color: 'tire', assemble: [0.13, 0.184], explode: [-0.9, 0.2, 0] },
+  { id: 'covers', color: 'plateMetalDark', assemble: [0.175, 0.215], explode: [0, 1.02, 0] },
+  { id: 'posts', color: 'carbon', assemble: [0.64, 0.71], explode: [0, 1.28, 0] },
+]
+
+const STEERING_RODS: { pts: Vec3[]; radius: number }[] = [
+  { pts: [P(43, -47, 44), P(64, -42, 36), P(91, -30, 27)], radius: 0.011 },
+  { pts: [P(43, -47, 44), P(66, -18, 40), P(91, 30, 27)], radius: 0.011 },
+]
+
+/* ------------------------------------------------------------------ */
+/*  Wheels: true axle positions from the hubs.                         */
+/*  Front axle x=+129.5 mm, rear x=-129.5 mm, axle height z=24 mm.      */
+/*  Wheel GLB has its axle on local Z, outer rim face toward -Z.        */
 /* ------------------------------------------------------------------ */
 
 const WHEELS: {
   id: string
-  x: -1 | 1
-  z: -1 | 1
-  window: [number, number]
-  explode: Vec3
+  x: 1 | -1
+  side: 1 | -1
+  z: number
+  assemble: [number, number]
 }[] = [
-  { id: 'rr', x: -1, z: -1, window: [0.062, 0.122], explode: [-0.4, 0.35, -1.15] },
-  { id: 'rl', x: -1, z: 1, window: [0.068, 0.128], explode: [-0.4, 0.35, 1.15] },
-  { id: 'fr', x: 1, z: -1, window: [0.074, 0.134], explode: [0.4, 0.35, -1.15] },
-  { id: 'fl', x: 1, z: 1, window: [0.08, 0.14], explode: [0.4, 0.35, 1.15] },
+  { id: 'rr', x: -1, side: -1, z: -REAR_TRACK_Z, assemble: [0.145, 0.195] },
+  { id: 'rl', x: -1, side: 1, z: REAR_TRACK_Z, assemble: [0.15, 0.2] },
+  { id: 'fr', x: 1, side: -1, z: -FRONT_TRACK_Z, assemble: [0.156, 0.206] },
+  { id: 'fl', x: 1, side: 1, z: FRONT_TRACK_Z, assemble: [0.162, 0.212] },
 ]
 
-const SPOKE_ANGLES = [0, 1, 2, 3, 4].map((i) => (i / 5) * Math.PI * 2)
-
-function Wheel({ x, z, window, explode }: (typeof WHEELS)[number]) {
-  const side = z
+function Wheel({ x, side, z, assemble }: (typeof WHEELS)[number]) {
   return (
-    <PartGroup pos={[x * 1.42, 0.54, z * 1.12]} assemble={window} explode={explode} explodeRot={[0, 0, side * 0.18]}>
-      {/* tyre */}
-      <Prim geo={cyl(0.54, 0.54, 0.4, 20)} color="tire" rot={[Math.PI / 2, 0, 0]} />
-      <Prim geo={tor(0.495, 0.075, 6, 20)} color="tireTread" pos={[0, 0, 0.115]} />
-      <Prim geo={tor(0.495, 0.075, 6, 20)} color="tireTread" pos={[0, 0, -0.115]} />
-      {/* rim */}
-      <Prim geo={cyl(0.27, 0.27, 0.415, 16)} color="wheelMetal" rot={[Math.PI / 2, 0, 0]} />
-      <Prim geo={cyl(0.19, 0.19, 0.43, 14)} color="hubDark" rot={[Math.PI / 2, 0, 0]} />
-      {SPOKE_ANGLES.map((a, i) => (
-        <Prim
-          key={i}
-          geo={box(0.06, 0.22, 0.04)}
-          color="wheelSpoke"
-          pos={[Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0.205]}
-          rot={[0, 0, a - Math.PI / 2]}
-        />
-      ))}
-      <Prim geo={cyl(0.085, 0.085, 0.445, 12)} color="hubDark" rot={[Math.PI / 2, 0, 0]} />
-      {/* suspension arms reaching in towards the tub */}
-      <Prim geo={box(0.13, 0.07, 0.64)} color="darkMetal" pos={[0, 0.1, -side * 0.32]} />
-      <Prim geo={box(0.13, 0.07, 0.64)} color="darkMetal" pos={[0, -0.12, -side * 0.32]} />
-      <Prim geo={box(0.15, 0.24, 0.13)} color="plateMetal" pos={[0, 0, -side * 0.15]} />
-      <Prim
-        geo={cyl(0.055, 0.055, 0.46, 10)}
-        color="shockGold"
-        pos={[-0.16, 0.2, -side * 0.34]}
-        rot={[side * 0.3, 0, 0]}
-      />
-      <Prim geo={box(0.3, 0.05, 0.07)} color="plateMetalDark" pos={[0.06, 0.02, -side * 0.26]} />
+    <PartGroup
+      pos={[x * AXLE_X, AXLE_Y, z]}
+      rot={[0, side > 0 ? Math.PI : 0, 0]}
+      assemble={assemble}
+      explode={[x * 0.14, 0.18, side * 1.15]}
+    >
+      <GltfPart url="/models/wheel_tire.glb" color="tire" />
+      <GltfPart url="/models/wheel_rim.glb" color="wheelMetal" />
     </PartGroup>
   )
 }
 
 /* ------------------------------------------------------------------ */
+/*  Wires & harness (real scene coordinates, converted from chassis mm) */
+/* ------------------------------------------------------------------ */
 
-const RADXA_PINS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => -0.42 + i * 0.06)
+const WIRES: { pts: Vec3[]; color: ColorKey; radius: number }[] = [
+  // LiPo terminals -> ESC main leads
+  { pts: [P(14, 47, 30), P(6, 46, 38), P(-4, 50, 30), P(-10, 50, 25)], color: 'wireRed', radius: 0.014 },
+  { pts: [P(14, 55, 29), P(5, 55, 35), P(-5, 55, 28), P(-11, 55, 24)], color: 'wireBlack', radius: 0.014 },
+  // ESC -> motor three phase
+  { pts: [P(-20, 45, 23), P(-48, 38, 42), P(-78, 32, 62), P(-102, 26, 72)], color: 'wireWhite', radius: 0.009 },
+  { pts: [P(-22, 50, 23), P(-50, 43, 44), P(-80, 37, 64), P(-104, 31, 73)], color: 'wireBlack', radius: 0.009 },
+  { pts: [P(-19, 55, 22), P(-47, 48, 40), P(-77, 42, 60), P(-101, 36, 70)], color: 'wireYellow', radius: 0.009 },
+  // ESC signal -> flat Radxa board (front-inboard edge)
+  { pts: [P(-16, 66, 25), P(-30, 46, 32), P(-42, 8, 58), P(-50, -14, 66)], color: 'wireWhite', radius: 0.008 },
+  // LiDAR UART + 5V -> Radxa (adapter exits the +X side of the base)
+  { pts: [P(74, 2, 57), P(30, -14, 60), P(-8, -28, 58), P(-42, -28, 64)], color: 'wireRed', radius: 0.01 },
+  { pts: [P(73, -2, 56), P(29, -18, 59), P(-9, -32, 57), P(-44, -32, 63)], color: 'wireBlack', radius: 0.01 },
+  // Servo lead -> Radxa
+  { pts: [P(46, -54, 46), P(18, -60, 54), P(-14, -52, 58), P(-40, -34, 63)], color: 'wireGreen', radius: 0.009 },
+]
 
 export function CarModel({ store }: { store: SceneStore }) {
   const registry = useMemo<Registry>(() => ({ items: [] }), [])
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     const p = store.progress
-    const mix = store.colorMix
-    applyColorMix(mix)
-
-    // White edges fade out as opaque colour fades in, and the whole rig
-    // disappears from the edge pass once the car is fully solid.
+    applyColorMix(store.colorMix)
     for (const item of registry.items) {
       const group = item.ref.current
       if (!group) continue
@@ -269,188 +382,87 @@ export function CarModel({ store }: { store: SceneStore }) {
         item.baseRot[1] + item.explodeRot[1] * e,
         item.baseRot[2] + item.explodeRot[2] * e,
       )
-
-      const active = p >= item.assemble[0] - 0.015 && p <= item.assemble[1] + 0.025
-      const assembled = p >= item.assemble[1]
-      const blueprint = 1 - smooth(0, 0.05, p)
-      let target = 0.58 + blueprint * 0.28
-      if (active) target = 1
-      else if (assembled) target = 0.74
-      item.bright = THREE.MathUtils.damp(item.bright, target, 7, delta)
-      item.edgeMat.opacity = item.bright * (1 - mix)
-      item.edgeMat.color.set(active && mix < 0.5 ? '#FFFFFF' : '#E7E3D8')
     }
   })
 
   return (
     <SceneCtx.Provider value={{ store, registry }}>
       <group>
-        {/* ---------- 01 · chassis & rolling gear ---------- */}
-        <PartGroup pos={[0, 0.56, 0]} assemble={[0.055, 0.105]} explode={[0, -1.25, 0]}>
-          <Prim geo={box(2.9, 0.36, 1.52)} color="tub" />
-          <Prim geo={box(1.3, 0.1, 1.3)} color="carbon" pos={[0.15, -0.21, 0]} />
-          <Prim geo={box(2.95, 0.13, 0.1)} color="carbon" pos={[0, 0.13, 0.77]} />
-          <Prim geo={box(2.95, 0.13, 0.1)} color="carbon" pos={[0, 0.13, -0.77]} />
-          <Prim geo={box(0.42, 0.14, 1.34)} color="carbon" pos={[1.42, 0.12, 0]} rot={[0, 0, -0.32]} />
-          <Prim geo={box(0.42, 0.14, 1.34)} color="carbon" pos={[-1.42, 0.12, 0]} rot={[0, 0, 0.32]} />
-          <Prim geo={cyl(0.13, 0.13, 0.95, 14)} color="darkMetal" pos={[-0.35, 0.02, 0]} rot={[Math.PI / 2, 0, 0]} />
-        </PartGroup>
-
-        <PartGroup pos={[0.72, 0.8, 0]} assemble={[0.07, 0.12]} explode={[0.35, 0.9, 0.15]} explodeRot={[0, 0.25, 0.08]}>
-          <Prim geo={box(1.25, 0.05, 1.22)} color="plateMetal" />
-          {[-0.36, 0, 0.36].map((x) => (
-            <Prim key={x} geo={box(0.035, 0.012, 0.62)} color="slot" pos={[x, 0.031, 0]} />
-          ))}
-          {[
-            [-0.55, -0.52],
-            [-0.55, 0.52],
-            [0.55, -0.52],
-            [0.55, 0.52],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.04, 0.04, 0.028, 10)} color="screw" pos={[x, 0.036, z]} />
-          ))}
-          {[
-            [-0.5, -0.48],
-            [-0.5, 0.48],
-            [0.5, -0.48],
-            [0.5, 0.48],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.055, 0.055, 0.15, 10)} color="darkMetal" pos={[x, -0.11, z]} />
-          ))}
-        </PartGroup>
-
-        <PartGroup pos={[-0.72, 0.8, 0]} assemble={[0.085, 0.135]} explode={[-0.35, 0.9, -0.15]} explodeRot={[0, -0.25, -0.08]}>
-          <Prim geo={box(1.25, 0.05, 1.22)} color="plateMetalDark" />
-          {[-0.36, 0, 0.36].map((x) => (
-            <Prim key={x} geo={box(0.035, 0.012, 0.62)} color="slot" pos={[x, 0.031, 0]} />
-          ))}
-          {[
-            [-0.55, -0.52],
-            [-0.55, 0.52],
-            [0.55, -0.52],
-            [0.55, 0.52],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.04, 0.04, 0.028, 10)} color="screw" pos={[x, 0.036, z]} />
-          ))}
-          {[
-            [-0.5, -0.48],
-            [-0.5, 0.48],
-            [0.5, -0.48],
-            [0.5, 0.48],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.055, 0.055, 0.15, 10)} color="darkMetal" pos={[x, -0.11, z]} />
-          ))}
-        </PartGroup>
-
-        <PartGroup pos={[2.05, 0.62, 0]} assemble={[0.09, 0.14]} explode={[1.0, 0.15, 0]}>
-          <Prim geo={box(0.14, 0.18, 1.55)} color="carbon" />
-          <Prim geo={box(0.52, 0.09, 0.1)} color="darkMetal" pos={[-0.25, 0, 0.46]} />
-          <Prim geo={box(0.52, 0.09, 0.1)} color="darkMetal" pos={[-0.25, 0, -0.46]} />
-        </PartGroup>
-
-        <PartGroup pos={[-2.05, 0.62, 0]} assemble={[0.095, 0.145]} explode={[-1.0, 0.15, 0]}>
-          <Prim geo={box(0.14, 0.18, 1.55)} color="carbon" />
-          <Prim geo={box(0.52, 0.09, 0.1)} color="darkMetal" pos={[0.25, 0, 0.46]} />
-          <Prim geo={box(0.52, 0.09, 0.1)} color="darkMetal" pos={[0.25, 0, -0.46]} />
-        </PartGroup>
-
-        <PartGroup pos={[1.28, 0.9, 0]} assemble={[0.105, 0.155]} explode={[0.25, 1.0, 0.35]}>
-          <Prim geo={box(0.36, 0.32, 0.06)} color="carbon" pos={[0, 0, 0.42]} />
-          <Prim geo={box(0.36, 0.32, 0.06)} color="carbon" pos={[0, 0, -0.42]} />
-          <Prim geo={box(0.07, 0.07, 0.9)} color="darkMetal" pos={[0, 0.06, 0]} />
-          <Prim geo={sph(0.055, 12, 8)} color="shockGold" pos={[0, 0.07, 0.34]} />
-          <Prim geo={sph(0.055, 12, 8)} color="shockGold" pos={[0, 0.07, -0.34]} />
-        </PartGroup>
+        {/* ---------- 01 · printed chassis & rolling gear ---------- */}
+        {CHASSIS_GROUPS.map((g) => (
+          <PartGroup key={g.id} assemble={g.assemble} explode={g.explode}>
+            <GltfPart url={`/models/chassis_${g.id}.glb`} color={g.color} />
+            {g.id === 'steering' &&
+              STEERING_RODS.map((rod, i) => (
+                <Prim key={i} geo={tube(rod.pts, rod.radius)} color="steel" />
+              ))}
+          </PartGroup>
+        ))}
 
         {WHEELS.map((w) => (
           <Wheel key={w.id} {...w} />
         ))}
 
+        {/* hub caps lock in during the finishing pass */}
+        {WHEELS.map((w, i) => (
+          <PartGroup
+            key={`cap-${w.id}`}
+            pos={[w.x * AXLE_X, AXLE_Y, w.z + w.side * WHEEL_HALF_Z]}
+            assemble={[0.675 + i * 0.006, 0.735 + i * 0.004]}
+            explode={[w.x * 0.06, 0.12, w.side * 0.62]}
+          >
+            <Prim geo={cyl(0.062, 0.062, 0.032, 16)} color="shockGold" rot={[Math.PI / 2, 0, 0]} />
+            <Prim geo={cyl(0.026, 0.026, 0.042, 8)} color="carbon" rot={[Math.PI / 2, 0, 0]} />
+          </PartGroup>
+        ))}
+
         {/* ---------- 02 · LiDAR perception ---------- */}
-        <PartGroup pos={[0.35, 0.82, 0]} assemble={[0.21, 0.265]} explode={[0, 1.1, 0.3]}>
-          <Prim geo={cyl(0.36, 0.38, 0.08, 18)} color="lidarBase" pos={[0, 0.04, 0]} />
-          <Prim geo={cyl(0.3, 0.32, 0.08, 18)} color="darkMetal" pos={[0, 0.12, 0]} />
-          <Prim geo={box(0.09, 0.07, 0.06)} color="steel" pos={[0.2, 0.045, 0.27]} />
-        </PartGroup>
-
-        <PartGroup pos={[0.35, 1.0, 0]} assemble={[0.24, 0.3]} explode={[0.35, 1.6, 0]} explodeRot={[0, 0.5, 0]}>
-          <Prim geo={cyl(0.375, 0.375, 0.32, 20)} color="lidarBlack" pos={[0, 0.16, 0]} />
-          <Prim geo={tor(0.378, 0.016, 6, 24)} color="darkMetal" pos={[0, 0.055, 0]} rot={[Math.PI / 2, 0, 0]} />
-          <Prim geo={box(0.07, 0.1, 0.03)} color="lidarCap" pos={[0, 0.19, 0.372]} />
-          <Prim geo={sph(0.035, 10, 8)} color="capRed" pos={[0.17, 0.015, 0.33]} />
-        </PartGroup>
-
-        <PartGroup pos={[0.35, 1.35, 0]} assemble={[0.27, 0.33]} explode={[0.2, 2.1, -0.3]} explodeRot={[0, 1.2, 0]}>
+        {/* RPLIDAR A1: fixed base (bottom lid, PCBs, motor, belt, standoffs)
+            stays put; only the turret / rotating head spins about Y. */}
+        <PartGroup pos={LIDAR_POS} assemble={[0.225, 0.305]} explode={[0, 1.9, 0]}>
+          <GltfPart url="/models/rplidar_a1_static.glb" color="lidarBase" />
           <LidarSpinner store={store}>
-            <Prim geo={cyl(0.372, 0.372, 0.07, 20)} color="lidarCap" pos={[0, 0, 0]} />
-            <Prim geo={cyl(0.33, 0.36, 0.025, 20)} color="lidarBase" pos={[0, 0.047, 0]} />
-            <Prim geo={box(0.1, 0.016, 0.05)} color="accent" pos={[0.2, 0.034, 0]} />
-            <Prim geo={box(0.03, 0.02, 0.2)} color="darkMetal" pos={[-0.14, 0.034, 0.12]} rot={[0, 0.7, 0]} />
+            <GltfPart url="/models/rplidar_a1_head.glb" color="lidarCap" />
           </LidarSpinner>
         </PartGroup>
 
-        <ScanRings store={store} />
+        <ScanRings store={store} position={[LIDAR_POS[0], LIDAR_LASER_Y, LIDAR_POS[2]]} />
 
         {/* ---------- 03 · Radxa compute board ---------- */}
+        {/* 113.7 x 115.8 mm official board tipped flat (components up) on
+            the rear-left side area of the deck, low and behind the RPLIDAR. */}
         <PartGroup
-          pos={[-0.78, 0.876, -0.32]}
-          assemble={[0.35, 0.425]}
-          explode={[-0.55, 1.15, -1.0]}
-          explodeRot={[0.25, 0.5, 0.15]}
+          pos={BOARD_POS}
+          assemble={[0.355, 0.445]}
+          explode={[0.1, 1.45, 0.45]}
         >
-          <Prim geo={box(1.05, 0.045, 0.62)} color="boardRed" />
-          <Prim geo={box(0.26, 0.04, 0.26)} color="chipBlack" pos={[-0.02, 0.042, -0.02]} />
-          <Prim geo={box(0.16, 0.022, 0.16)} color="chipGrey" pos={[0.21, 0.033, 0.15]} />
-          <Prim geo={box(0.1, 0.02, 0.1)} color="chipBlack" pos={[-0.37, 0.032, 0.18]} />
-          <Prim geo={box(0.14, 0.085, 0.17)} color="portSilver" pos={[0.43, 0.055, 0.16]} />
-          <Prim geo={box(0.14, 0.085, 0.17)} color="portSilver" pos={[0.43, 0.055, -0.14]} />
-          <Prim geo={box(0.12, 0.07, 0.15)} color="portSilver" pos={[-0.43, 0.05, -0.2]} />
-          <Prim geo={box(0.12, 0.07, 0.12)} color="portSilver" pos={[-0.43, 0.05, 0.14]} />
-          <Prim geo={box(0.52, 0.03, 0.065)} color="chipBlack" pos={[-0.2, 0.037, -0.26]} />
-          {RADXA_PINS.map((x) => (
-            <Prim key={x} geo={box(0.026, 0.05, 0.026)} color="gpioGold" pos={[x, 0.052, -0.26]} />
-          ))}
-          <Prim geo={box(0.17, 0.022, 0.13)} color="chipGrey" pos={[-0.26, 0.033, 0.19]} />
-          <Prim geo={cyl(0.027, 0.027, 0.05, 8)} color="holeDark" pos={[-0.47, 0.006, -0.26]} />
-          <Prim geo={cyl(0.027, 0.027, 0.05, 8)} color="holeDark" pos={[-0.47, 0.006, 0.26]} />
-          <Prim geo={cyl(0.027, 0.027, 0.05, 8)} color="holeDark" pos={[0.47, 0.006, -0.26]} />
-          <Prim geo={cyl(0.027, 0.027, 0.05, 8)} color="holeDark" pos={[0.47, 0.006, 0.26]} />
-          {[
-            [-0.44, -0.23],
-            [-0.44, 0.23],
-            [0.44, -0.23],
-            [0.44, 0.23],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.045, 0.045, 0.1, 8)} color="steel" pos={[x, -0.1, z]} />
-          ))}
+          <GltfPart url="/models/radxa_cubie_a7a_v1.10.glb" color="boardGreen" mode="mm-flat" />
         </PartGroup>
 
         {/* ---------- 04 · propulsion, steering & wiring ---------- */}
+        {/* A2212 transverse motor: Ø27.5 x 30 mm body, pinion toward centreline */}
         <PartGroup
-          pos={[-1.36, 1.04, 0]}
-          assemble={[0.49, 0.56]}
-          explode={[-0.6, 1.25, -0.45]}
-          explodeRot={[0.15, 0.35, 0.25]}
+          pos={P(-112, 28, 74)}
+          rot={[Math.PI / 2, 0, 0]}
+          assemble={[0.48, 0.565]}
+          explode={[-0.55, 1.05, -0.45]}
+          scale={0.63}
         >
-          <Prim geo={cyl(0.2, 0.2, 0.44, 18)} color="motorCopper" rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.21, 0.21, 0.05, 18)} color="motorCap" pos={[0.245, 0, 0]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.21, 0.21, 0.05, 18)} color="motorCap" pos={[-0.245, 0, 0]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.13, 0.13, 0.02, 16)} color="motorWinding" pos={[-0.275, 0, 0]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.045, 0.045, 0.16, 10)} color="steel" pos={[0.34, 0, 0]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.075, 0.075, 0.075, 12)} color="steel" pos={[0.43, 0, 0]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={box(0.34, 0.4, 0.05)} color="plateMetal" pos={[0, 0.04, 0.275]} />
-          <Prim geo={box(0.34, 0.4, 0.05)} color="plateMetal" pos={[0, 0.04, -0.275]} />
-          <Prim geo={cyl(0.03, 0.03, 0.06, 8)} color="screw" pos={[0.1, 0.14, 0.305]} rot={[Math.PI / 2, 0, 0]} />
-          <Prim geo={cyl(0.03, 0.03, 0.06, 8)} color="screw" pos={[-0.1, 0.14, 0.305]} rot={[Math.PI / 2, 0, 0]} />
-          <Prim geo={box(0.36, 0.07, 0.3)} color="carbon" pos={[0, -0.22, 0]} />
+          <Prim geo={cyl(0.2, 0.2, 0.44, 18)} color="motorCopper" />
+          <Prim geo={cyl(0.21, 0.21, 0.05, 18)} color="motorCap" pos={[0, 0.245, 0]} />
+          <Prim geo={cyl(0.21, 0.21, 0.05, 18)} color="motorCap" pos={[0, -0.245, 0]} />
+          <Prim geo={cyl(0.13, 0.13, 0.02, 16)} color="motorWinding" pos={[0, -0.275, 0]} />
+          <Prim geo={cyl(0.025, 0.025, 0.2, 10)} color="steel" pos={[0, 0.36, 0]} />
+          <Prim geo={cyl(0.075, 0.075, 0.075, 12)} color="steel" pos={[0, 0.43, 0]} />
+          <Prim geo={box(0.34, 0.4, 0.05)} color="plateMetal" pos={[0, 0.02, 0.275]} />
+          <Prim geo={box(0.34, 0.4, 0.05)} color="plateMetal" pos={[0, 0.02, -0.275]} />
+          <Prim geo={cyl(0.03, 0.03, 0.06, 8)} color="screw" pos={[0.1, 0.08, 0.305]} />
+          <Prim geo={cyl(0.03, 0.03, 0.06, 8)} color="screw" pos={[-0.1, 0.08, 0.305]} />
+          <Prim geo={box(0.36, 0.3, 0.07)} color="carbon" pos={[0, 0, -0.22]} />
         </PartGroup>
 
-        <PartGroup
-          pos={[-0.38, 0.93, 0.48]}
-          assemble={[0.51, 0.575]}
-          explode={[-0.15, 1.0, 0.9]}
-          explodeRot={[-0.15, 0.25, 0.1]}
-        >
+        {/* 30A ESC on the right-rear floor of the tub */}
+        <PartGroup pos={P(-27, 54, 15)} assemble={[0.492, 0.555]} explode={[-0.1, 0.75, -0.9]}>
           <Prim geo={box(0.5, 0.13, 0.38)} color="escBlack" />
           <Prim geo={box(0.36, 0.03, 0.28)} color="darkMetal" pos={[0, 0.08, 0]} />
           {[-0.09, -0.03, 0.03, 0.09].map((z) => (
@@ -461,169 +473,31 @@ export function CarModel({ store }: { store: SceneStore }) {
           <Prim geo={box(0.2, 0.035, 0.1)} color="portSilver" pos={[-0.1, 0.07, -0.1]} />
         </PartGroup>
 
-        <PartGroup pos={[-0.98, 0.91, 0.44]} assemble={[0.515, 0.575]} explode={[0, 0.55, 0.75]} explodeRot={[0, 0.3, 0]}>
-          <Prim geo={box(0.46, 0.16, 0.32)} color="battery" />
-          <Prim geo={box(0.3, 0.012, 0.18)} color="batteryLabel" pos={[0.02, 0.086, 0]} />
-          <Prim geo={box(0.018, 0.12, 0.28)} color="darkMetal" pos={[0.238, 0, 0]} />
-          <Prim geo={cyl(0.022, 0.022, 0.1, 8)} color="wireRed" pos={[0.28, 0.03, 0.06]} rot={[0, 0, Math.PI / 2]} />
-          <Prim geo={cyl(0.022, 0.022, 0.1, 8)} color="wireBlack" pos={[0.28, -0.02, -0.06]} rot={[0, 0, Math.PI / 2]} />
+        {/* 3S LiPo pack low in the right-front side of the tub */}
+        <PartGroup pos={P(55, 54, 17.25)} assemble={[0.505, 0.57]} explode={[0.75, 0.95, -0.55]}>
+          <Prim geo={box(0.78, 0.17, 0.254)} color="battery" />
+          <Prim geo={box(0.5, 0.012, 0.17)} color="batteryLabel" pos={[0.04, 0.091, 0]} />
+          <Prim geo={box(0.02, 0.13, 0.24)} color="darkMetal" pos={[-0.4, 0, 0]} />
+          <Prim geo={cyl(0.022, 0.022, 0.1, 8)} color="wireRed" pos={[-0.445, 0.035, 0.06]} rot={[0, 0, Math.PI / 2]} />
+          <Prim geo={cyl(0.022, 0.022, 0.1, 8)} color="wireBlack" pos={[-0.445, -0.025, -0.06]} rot={[0, 0, Math.PI / 2]} />
         </PartGroup>
 
-        <PartGroup pos={[1.12, 0.94, 0.36]} assemble={[0.53, 0.595]} explode={[0.6, 1.05, 0.9]} explodeRot={[0.2, -0.3, 0.2]}>
-          <Prim geo={box(0.34, 0.32, 0.17)} color="servoBlue" />
-          <Prim geo={box(0.46, 0.045, 0.23)} color="escBlack" pos={[0, 0.075, 0]} />
-          <Prim geo={box(0.35, 0.04, 0.18)} color="escBlack" pos={[0, 0.18, 0]} />
-          <Prim geo={cyl(0.05, 0.05, 0.035, 12)} color="portSilver" pos={[0, 0.215, 0]} />
-          <Prim geo={box(0.36, 0.03, 0.05)} color="portSilver" pos={[0.12, 0.215, 0]} />
-          <Prim geo={cyl(0.018, 0.018, 0.05, 8)} color="screw" pos={[0.27, 0.235, 0]} />
-          <Prim geo={box(0.03, 0.03, 0.62)} color="steel" pos={[0.2, -0.22, 0.36]} rot={[0, -0.34, 0]} />
-          <Prim geo={box(0.03, 0.03, 0.62)} color="steel" pos={[0.2, -0.22, -0.36]} rot={[0, 0.34, 0]} />
+        {/* MG90S servo seated in the printed servo mount */}
+        <PartGroup pos={P(37, -50, 33)} assemble={[0.518, 0.582]} explode={[0.3, 1.05, 0.7]}>
+          <Prim geo={box(0.21, 0.262, 0.112)} color="servoBlue" />
+          <Prim geo={box(0.3, 0.04, 0.112)} color="escBlack" pos={[0, 0.085, 0]} />
+          <Prim geo={box(0.21, 0.04, 0.112)} color="escBlack" pos={[0, 0.15, 0]} />
+          <Prim geo={cyl(0.045, 0.045, 0.03, 12)} color="portSilver" pos={[0, 0.185, 0]} />
+          <Prim geo={box(0.24, 0.025, 0.04)} color="portSilver" pos={[0.09, 0.185, 0]} />
+          <Prim geo={cyl(0.016, 0.016, 0.045, 8)} color="screw" pos={[0.17, 0.2, 0]} />
         </PartGroup>
 
-        <PartGroup pos={[0, 0, 0]} assemble={[0.555, 0.615]} explode={[0, 0.85, 0.4]}>
-          <Prim
-            geo={tube(
-              [
-                [-0.72, 0.985, 0.36],
-                [-0.62, 1.19, 0.44],
-                [-0.5, 0.95, 0.48],
-              ],
-              0.036,
-            )}
-            color="wireRed"
-            threshold={24}
-          />
-          <Prim
-            geo={tube(
-              [
-                [-0.72, 0.96, 0.52],
-                [-0.58, 1.12, 0.59],
-                [-0.42, 0.95, 0.58],
-              ],
-              0.036,
-            )}
-            color="wireBlack"
-            threshold={24}
-          />
-          <Prim
-            geo={tube(
-              [
-                [-0.74, 0.93, 0.4],
-                [-0.99, 1.1, 0.24],
-                [-1.2, 1.06, 0.1],
-              ],
-              0.03,
-            )}
-            color="wireRed"
-            threshold={24}
-          />
-        </PartGroup>
-
-        <PartGroup pos={[0, 0, 0]} assemble={[0.575, 0.63]} explode={[0.2, 1.0, -0.2]}>
-          <Prim
-            geo={tube(
-              [
-                [-0.34, 0.92, -0.2],
-                [-0.08, 1.13, -0.08],
-                [0.18, 1.02, 0.0],
-              ],
-              0.032,
-            )}
-            color="wireWhite"
-            threshold={24}
-          />
-          <Prim
-            geo={tube(
-              [
-                [-0.25, 0.92, -0.12],
-                [0.3, 1.13, 0.16],
-                [0.82, 1.03, 0.32],
-                [1.04, 0.92, 0.36],
-              ],
-              0.032,
-            )}
-            color="wireYellow"
-            threshold={24}
-          />
-          <Prim
-            geo={tube(
-              [
-                [-0.62, 0.97, 0.46],
-                [-0.86, 1.18, 0.3],
-                [-1.12, 1.12, 0.08],
-              ],
-              0.03,
-            )}
-            color="wireBlack"
-            threshold={24}
-          />
-          <Prim
-            geo={tube(
-              [
-                [-0.6, 0.95, 0.44],
-                [-0.85, 1.12, 0.2],
-                [-1.1, 1.08, 0.02],
-              ],
-              0.028,
-            )}
-            color="wireGreen"
-            threshold={24}
-          />
-        </PartGroup>
-
-        {/* ---------- 05 · finishing details ---------- */}
-        <PartGroup
-          pos={[2.16, 1.0, 0]}
-          assemble={[0.65, 0.705]}
-          explode={[0.9, 1.1, 0.3]}
-          explodeRot={[0, 0, -0.4]}
-        >
-          <Prim geo={box(0.16, 0.16, 1.52)} color="carbon" />
-          <Prim geo={box(0.52, 0.075, 0.09)} color="darkMetal" pos={[-0.22, -0.08, 0.46]} rot={[0, 0, 0.34]} />
-          <Prim geo={box(0.52, 0.075, 0.09)} color="darkMetal" pos={[-0.22, -0.08, -0.46]} rot={[0, 0, 0.34]} />
-        </PartGroup>
-
-        <PartGroup
-          pos={[-2.05, 1.0, 0]}
-          assemble={[0.665, 0.72]}
-          explode={[-0.9, 1.1, -0.3]}
-          explodeRot={[0, 0, 0.4]}
-        >
-          <Prim geo={box(0.16, 0.16, 1.48)} color="carbon" />
-          <Prim geo={box(0.5, 0.075, 0.09)} color="darkMetal" pos={[0.21, -0.08, 0.44]} rot={[0, 0, -0.34]} />
-          <Prim geo={box(0.5, 0.075, 0.09)} color="darkMetal" pos={[0.21, -0.08, -0.44]} rot={[0, 0, -0.34]} />
-        </PartGroup>
-
-        <PartGroup pos={[-0.98, 1.0, 0.44]} assemble={[0.68, 0.735]} explode={[0, 0.7, 0.2]}>
-          <Prim geo={box(0.07, 0.025, 0.36)} color="carbon" />
-          <Prim geo={box(0.07, 0.17, 0.025)} color="carbon" pos={[0, -0.085, 0.175]} />
-          <Prim geo={box(0.07, 0.17, 0.025)} color="carbon" pos={[0, -0.085, -0.175]} />
-        </PartGroup>
-
-        <PartGroup pos={[0.35, 1.0, 0]} assemble={[0.69, 0.745]} explode={[0.25, 1.8, 0.45]} explodeRot={[0, 0.6, 0]}>
-          <Prim geo={tor(0.381, 0.026, 6, 28)} color="carbon" pos={[0, 0.035, 0]} rot={[Math.PI / 2, 0, 0]} />
-          <Prim geo={cyl(0.075, 0.075, 0.045, 12)} color="darkMetal" pos={[-0.29, 0.1, 0.22]} />
-          {[
-            [-0.27, -0.25],
-            [0.27, -0.25],
-            [-0.27, 0.25],
-            [0.27, 0.25],
-          ].map(([x, z], i) => (
-            <Prim key={i} geo={cyl(0.035, 0.035, 0.06, 8)} color="steel" pos={[x, -0.15, z]} />
+        {/* wiring loom */}
+        <PartGroup assemble={[0.5, 0.585]} explode={[0, 1.0, 0.3]}>
+          {WIRES.map((w, i) => (
+            <Prim key={i} geo={tube(w.pts, w.radius)} color={w.color} />
           ))}
         </PartGroup>
-
-        {WHEELS.map((w, i) => (
-          <PartGroup
-            key={`cap-${w.id}`}
-            pos={[w.x * 1.42, 0.54, w.z * 1.33]}
-            assemble={[0.7 + i * 0.006, 0.748 + i * 0.004]}
-            explode={[w.x * 0.2, 0.42, w.z * 1.05]}
-          >
-            <Prim geo={cyl(0.075, 0.075, 0.04, 12)} color="shockGold" rot={[Math.PI / 2, 0, 0]} />
-            <Prim geo={cyl(0.032, 0.032, 0.05, 8)} color="carbon" rot={[Math.PI / 2, 0, 0]} />
-          </PartGroup>
-        ))}
       </group>
     </SceneCtx.Provider>
   )

@@ -11,3 +11,6 @@ site/dist/
 .vscode/
 *.log
 .DS_Store
+
+# Large raw CAD/reference downloads (analysis notes are in docs/part-analysis.md)
+docs/official/

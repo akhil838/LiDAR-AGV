@@ -1,134 +1,290 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
+import type { MotionValue } from 'motion/react'
 import { HARDWARE } from '../data'
+import { C, SOFTWARE, WIRE_LANES, WIRE_RANGES, WIRES, curve, localT, portsFor, wireSides } from '../schematic'
+import type { CurveCtx, Pt, Rect, Side, WireDef } from '../schematic'
 import { Reveal, SectionLabel } from './Reveal'
 
-function HwIcon({ index }: { index: string }) {
-  const common = {
-    width: 44,
-    height: 44,
-    viewBox: '0 0 44 44',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 1.5,
-    strokeLinecap: 'round' as const,
-    strokeLinejoin: 'round' as const,
-    'aria-hidden': true,
-  }
-  switch (index) {
-    case '01':
-      return (
-        <svg {...common}>
-          <circle cx="22" cy="22" r="13" />
-          <circle cx="22" cy="22" r="6" />
-          <path d="M22 5v8M22 31v8M5 22h8M31 22h8" />
-          <path d="M22 22l11-8" />
-        </svg>
-      )
-    case '02':
-      return (
-        <svg {...common}>
-          <rect x="8" y="10" width="28" height="24" rx="1.5" />
-          <rect x="16" y="17" width="12" height="10" rx="1" />
-          <path d="M12 10V5M16 10V5M20 10V5M28 10V5M32 10V5M12 39v-5M28 39v-5M32 39v-5" />
-          <circle cx="12" cy="14" r="1" fill="currentColor" stroke="none" />
-        </svg>
-      )
-    case '03':
-      return (
-        <svg {...common}>
-          <rect x="6" y="14" width="26" height="16" rx="2" />
-          <path d="M11 14v16M27 14v16M32 22h7M36 22v-3M36 22v3" />
-        </svg>
-      )
-    case '04':
-      return (
-        <svg {...common}>
-          <rect x="9" y="11" width="26" height="22" rx="2" />
-          <path d="M15 11V5M21 11V5M27 11V5M15 33v6M21 33v6M27 33v6" />
-          <path d="M16 19h12M16 25h12" />
-        </svg>
-      )
-    case '05':
-      return (
-        <svg {...common}>
-          <rect x="10" y="15" width="20" height="22" rx="1.5" />
-          <path d="M15 15V7M30 8h8M38 8l-4 7M24 15v-3" />
-          <circle cx="22" cy="8" r="3" />
-        </svg>
-      )
-    default:
-      return (
-        <svg {...common}>
-          <path d="M5 28h34v6H5zM9 28v-7h18l5 7" />
-          <circle cx="13" cy="27" r="7" />
-          <circle cx="32" cy="27" r="7" />
-          <path d="M13 27h.01M32 27h.01" strokeWidth="3" />
-        </svg>
-      )
-  }
-}
+const SIDES: Side[] = ['left', 'right', 'top', 'bottom']
 
-const SOFTWARE = [
-  'Ubuntu 22.04',
-  'ROS 2 Humble',
-  'Python 3.10 / C++',
-  'NumPy',
-  'OpenCV',
-  'PyTorch',
-  'SciPy',
-  'Matplotlib',
-  'RViz2',
+const LEGEND = [
+  { label: '5V / +', colors: [C.pwr] },
+  { label: 'GND / \u2212', colors: [C.gnd] },
+  { label: 'UART', colors: [C.uart] },
+  { label: 'PWM / SIG', colors: [C.sig] },
+  { label: 'MOTOR 3\u03c6', colors: [C.phaseA, C.phaseB, C.phaseC] },
 ]
 
-export function Hardware() {
+function easeInOutCubic(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+function useCompact() {
+  const [compact, setCompact] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 980px)').matches : false,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 980px)')
+    const onChange = () => setCompact(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return compact
+}
+
+type WireProps = {
+  d: string
+  color: string
+  width: number
+  start: number
+  end: number
+  progress: MotionValue<number>
+}
+
+function Wire({ d, color, width, start, end, progress }: WireProps) {
+  const eased = useTransform(progress, (v) => easeInOutCubic(Math.min(1, Math.max(0, (v - start) / (end - start)))))
+  const offset = useTransform(eased, (v) => 1 - v)
+  const opacity = useTransform(eased, (v) => (v > 0.001 ? 1 : 0))
+  const pad = width + 5
   return (
-    <section id="hardware" className="section hardware">
-      <div className="container">
-        <SectionLabel index="03" label="Bill of materials" />
-        <div className="section-head">
-          <Reveal>
-            <h2 className="section-title">
-              Six parts. One
-              <br />
-              sense–plan–drive loop.
-            </h2>
-          </Reveal>
-          <Reveal delay={0.12} className="section-head-side">
-            <p>
-              Off-the-shelf hardware, all mounted on a four-wheel RC platform. The Radxa board talks UART to the LiDAR
-              and PWM to steering and throttle.
-            </p>
-          </Reveal>
-        </div>
+    <g>
+      <motion.path
+        d={d}
+        fill="none"
+        stroke="var(--paper)"
+        strokeWidth={pad}
+        strokeLinecap="round"
+        pathLength={1}
+        strokeDasharray="1 1"
+        style={{ strokeDashoffset: offset, opacity }}
+      />
+      <motion.path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={width}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        strokeDasharray="1 1"
+        style={{ strokeDashoffset: offset, opacity }}
+      />
+    </g>
+  )
+}
 
-        <div className="hardware-grid">
-          {HARDWARE.map((item, i) => (
-            <Reveal key={item.index} delay={(i % 3) * 0.07}>
-              <article className="hw-card">
-                <div className="hw-card-top">
-                  <span className="hw-icon">
-                    <HwIcon index={item.index} />
+export function Hardware() {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const compact = useCompact()
+  const [paths, setPaths] = useState<Record<string, string>>({})
+  const [p, setP] = useState(0)
+
+  const { scrollYProgress } = useScroll({
+    target: trackRef,
+    offset: ['start start', 'end end'],
+  })
+
+  useMotionValueEvent(scrollYProgress, 'change', (v) => setP(v))
+
+  const measure = useCallback(() => {
+    const board = boardRef.current
+    if (!board) return
+    const br = board.getBoundingClientRect()
+    const pts: Record<string, Pt> = {}
+    board.querySelectorAll<HTMLElement>('[data-port]').forEach((el) => {
+      const r = el.getBoundingClientRect()
+      const id = el.dataset.port
+      if (id) pts[id] = { x: r.left - br.left + r.width / 2, y: r.top - br.top + r.height / 2 }
+    })
+    const nodes: Record<string, Rect> = {}
+    board.querySelectorAll<HTMLElement>('.snode').forEach((el) => {
+      const m = el.className.match(/snode-(\w+)/)
+      if (!m) return
+      const r = el.getBoundingClientRect()
+      nodes[m[1]] = { x: r.left - br.left, y: r.top - br.top, w: r.width, h: r.height }
+    })
+    const ctx: CurveCtx = { compact, nodes }
+    const next: Record<string, string> = {}
+    for (const w of WIRES) {
+      const a = pts[w.from]
+      const b = pts[w.to]
+      if (!a || !b) return
+      const [sa, sb] = wireSides(w, compact)
+      next[w.id] = curve(a, b, sa, sb, WIRE_LANES.get(w.id) ?? 0.5, ctx)
+    }
+    setPaths((prev) => {
+      let same = true
+      for (const w of WIRES) {
+        if (prev[w.id] !== next[w.id]) {
+          same = false
+          break
+        }
+      }
+      return same ? prev : next
+    })
+  }, [compact])
+
+  useLayoutEffect(() => {
+    const board = boardRef.current
+    if (!board) return
+    let raf = 0
+    let dead = false
+    const run = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(measure)
+    }
+    measure()
+    const ro = new ResizeObserver(run)
+    ro.observe(board)
+    board.querySelectorAll('.snode').forEach((n) => ro.observe(n))
+    window.addEventListener('resize', run)
+    const fonts = document.fonts
+    if (fonts?.ready) fonts.ready.then(() => { if (!dead) run() }).catch(() => {})
+    return () => {
+      dead = true
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      window.removeEventListener('resize', run)
+    }
+  }, [measure])
+
+  const wired = WIRES.filter((w) => localT(w.id, p) >= 0.995).length
+  const done = wired === WIRES.length
+  const activePorts = new Set<string>()
+  for (const w of WIRES) {
+    if (localT(w.id, p) >= 0.9) {
+      activePorts.add(w.from)
+      activePorts.add(w.to)
+    }
+  }
+
+  return (
+    <section id="hardware" className="hardware schematic-section" aria-labelledby="schematic-title">
+      <div className="schematic-track" ref={trackRef}>
+        <div className="schematic-sticky">
+          <div className="container schematic-shell">
+            <div className="schematic-head">
+              <SectionLabel index="03" label="Schematics" />
+              <div className="schematic-head-row">
+                <h2 id="schematic-title" className="schematic-title">
+                  Six modules. One harness.
+                </h2>
+                <p>
+                  Real parts, true pinouts. Scroll to route power, perception and drive across the Radxa board — from
+                  LiPo pack to LiDAR, ESC, servo and brushless motor.
+                </p>
+              </div>
+            </div>
+
+            <div className="schematic-stage">
+              <div className="schematic-bar mono">
+                <span className="schematic-bar-title">FIG. 03 — WIRING HARNESS · REV 05.1.2</span>
+                <span className={`schematic-status${done ? ' is-done' : ''}`} aria-live="polite">
+                  <i className="schematic-led" aria-hidden="true" />
+                  {done ? 'ALL 15 LINES CONNECTED' : wired > 0 ? `${wired} / 15 LINES ROUTED` : 'SCROLL TO ROUTE WIRES'}
+                </span>
+                <span className="schematic-pct">{String(Math.round(p * 100)).padStart(2, '0')}%</span>
+              </div>
+              <div className="schematic-progress" aria-hidden="true">
+                <motion.i style={{ scaleX: scrollYProgress }} />
+              </div>
+
+              <div className="schematic-board" ref={boardRef}>
+                <svg className="wire-layer" aria-hidden="true">
+                  {WIRES.map((w: WireDef) => {
+                    const d = paths[w.id]
+                    if (!d) return null
+                    const range = WIRE_RANGES.get(w.id) ?? [0, 1]
+                    return (
+                      <Wire
+                        key={w.id}
+                        d={d}
+                        color={w.color}
+                        width={w.width}
+                        start={range[0]}
+                        end={range[1]}
+                        progress={scrollYProgress}
+                      />
+                    )
+                  })}
+                </svg>
+
+                {HARDWARE.map((part) => {
+                  const ports = portsFor(part.id, compact)
+                  const hasTop = ports.some((x) => x.side === 'top')
+                  const hasBottom = ports.some((x) => x.side === 'bottom')
+                  return (
+                    <article
+                      key={part.id}
+                      className={`snode snode-${part.id}${hasTop ? ' has-top' : ''}${hasBottom ? ' has-bottom' : ''}`}
+                    >
+                      <div className="snode-head">
+                        <span className="snode-index mono">{part.index}</span>
+                        <h3 className="snode-name">{part.name}</h3>
+                      </div>
+                      <div className="snode-figure">
+                        <img src={part.img} alt={part.alt} draggable={false} onLoad={measure} />
+                      </div>
+                      <div className="snode-foot mono">{part.tag}</div>
+                      {SIDES.map((side) => {
+                        const sp = ports.filter((x) => x.side === side)
+                        if (!sp.length) return null
+                        return (
+                          <div key={side} className={`sports sports-${side}`}>
+                            {sp.map((port) => (
+                              <span key={port.id} className={`sport${activePorts.has(port.id) ? ' is-on' : ''}`}>
+                                <span className="sport-label mono">{port.label}</span>
+                                <i
+                                  className="sport-dot"
+                                  data-port={port.id}
+                                  style={{ '--pin': port.color } as CSSProperties}
+                                />
+                              </span>
+                            ))}
+                          </div>
+                        )
+                      })}
+                    </article>
+                  )
+                })}
+
+                <span className="schematic-sheet mono" aria-hidden="true">
+                  SHEET 1 / 1 · POWER → PERCEPTION → DRIVE
+                </span>
+              </div>
+            </div>
+
+            <div className="schematic-legend mono">
+              <span className="schematic-legend-title">Trace key</span>
+              {LEGEND.map((item) => (
+                <span className="schematic-legend-item" key={item.label}>
+                  <span className="schematic-swatches">
+                    {item.colors.map((color) => (
+                      <i key={color} style={{ background: color }} />
+                    ))}
                   </span>
-                  <span className="mono hw-index">{item.index}</span>
-                </div>
-                <span className="mono hw-kind">{item.kind}</span>
-                <h3>{item.name}</h3>
-                <p>{item.body}</p>
-                <ul className="hw-specs mono">
-                  {item.specs.map((spec) => (
-                    <li key={spec}>{spec}</li>
-                  ))}
-                </ul>
-              </article>
-            </Reveal>
-          ))}
+                  {item.label}
+                </span>
+              ))}
+              <span className="schematic-legend-count">6 modules · 15 lines</span>
+            </div>
+          </div>
         </div>
+      </div>
 
-        <Reveal className="software-bar">
-          <span className="mono software-bar-label">Software stack</span>
-          <div className="software-chips mono">
-            {SOFTWARE.map((s) => (
-              <span key={s}>{s}</span>
-            ))}
+      <div className="container schematic-outro">
+        <Reveal>
+          <div className="software-bar">
+            <span className="mono software-bar-label">Software stack</span>
+            <div className="software-chips mono">
+              {SOFTWARE.map((s) => (
+                <span key={s}>{s}</span>
+              ))}
+            </div>
           </div>
         </Reveal>
       </div>

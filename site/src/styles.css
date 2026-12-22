@@ -784,6 +784,39 @@ p {
   touch-action: pan-y !important;
 }
 
+.build-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 28px;
+  color: #6f6b63;
+  text-align: center;
+}
+
+.build-fallback svg {
+  width: min(430px, 82%);
+  height: auto;
+  margin-bottom: 8px;
+}
+
+.build-fallback strong {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--chalk);
+}
+
+.build-fallback-note {
+  max-width: 330px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .build-ui {
   position: absolute;
   inset: 0;
@@ -1359,108 +1392,459 @@ p {
 }
 
 /* ==========================================================================
-   Hardware
+   Schematics (hardware)
    ========================================================================== */
 
-.hardware {
+.schematic-section {
   background: var(--paper-2);
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  scroll-margin-top: 0;
 }
 
-.hardware-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
+.schematic-track {
+  position: relative;
+  height: 340vh;
 }
 
-.hardware-grid > div {
-  height: 100%;
-}
-
-.hw-card {
-  height: 100%;
+.schematic-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  padding-top: var(--nav-h);
   display: flex;
   flex-direction: column;
-  padding: 24px 24px 22px;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.schematic-shell {
+  width: 100%;
+}
+
+.schematic-head .section-label {
+  margin-bottom: 12px;
+}
+
+.schematic-head-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: end;
+  gap: 40px;
+  margin-bottom: 16px;
+}
+
+.schematic-title {
+  margin: 0;
+  font-size: clamp(30px, 3.4vw, 48px);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+}
+
+.schematic-head-row p {
+  margin: 0;
+  max-width: 440px;
+  justify-self: end;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #3b3831;
+}
+
+.schematic-stage {
+  height: clamp(548px, calc(100svh - 256px), 566px);
+  display: flex;
+  flex-direction: column;
   border: 1px solid var(--line-strong);
   background: var(--paper);
-  transition:
-    transform 0.35s var(--ease),
-    border-color 0.25s ease;
+  overflow: hidden;
 }
 
-.hw-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--ink);
-}
-
-.hw-card-top {
+.schematic-bar {
+  flex: 0 0 34px;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 24px;
-}
-
-.hw-icon {
-  display: inline-flex;
-  color: var(--ink);
-}
-
-.hw-index {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--ink-muted);
-}
-
-.hw-kind {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 10px;
+  align-items: center;
+  gap: 18px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 9.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ink-muted);
 }
 
-.hw-card h3 {
-  margin: 0 0 8px;
-  font-size: 22px;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  font-weight: 500;
+.schematic-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.hw-card > p {
-  margin: 0 0 20px;
-  font-size: 14.5px;
-  line-height: 1.58;
-  color: #46423a;
-}
-
-.hw-specs {
-  list-style: none;
-  display: grid;
+.schematic-status {
+  display: inline-flex;
+  align-items: center;
   gap: 7px;
-  margin: auto 0 0;
-  padding: 16px 0 0;
-  border-top: 1px solid var(--line);
-  font-size: 10.5px;
-  letter-spacing: 0;
-  color: #3e3a33;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  color: var(--ink-soft);
 }
 
-.hw-specs li {
-  position: relative;
-  padding-left: 14px;
-  line-height: 1.5;
+.schematic-led {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition:
+    background-color 0.3s ease,
+    box-shadow 0.3s ease;
 }
 
-.hw-specs li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 5px;
-  width: 5px;
-  height: 5px;
+.schematic-status.is-done {
+  color: var(--ink);
+}
+
+.schematic-status.is-done .schematic-led {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(30, 142, 90, 0.18);
+}
+
+.schematic-pct {
+  flex: 0 0 34px;
+  text-align: right;
+  color: var(--ink);
+}
+
+.schematic-progress {
+  flex: 0 0 3px;
+  background: var(--paper-3);
+}
+
+.schematic-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
   background: var(--accent);
+  transform-origin: 0 50%;
+}
+
+.schematic-board {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background-color: #f6f4ee;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M28 0H0V28' fill='none' stroke='%230e0f11' stroke-opacity='.055' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+.wire-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.snode {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.snode.has-top {
+  padding-top: 26px;
+}
+
+.snode.has-bottom {
+  padding-bottom: 26px;
+}
+
+.snode-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.snode-index {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.snode-name {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.snode-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 4px 6px;
+}
+
+.snode-figure img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: var(--fig-h, 92px);
+  max-height: var(--fig-h, 92px);
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.snode-foot {
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 8.5px;
+  line-height: 1.35;
+  letter-spacing: 0.01em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Desktop node placement around the Radxa hub */
+.snode-lidar {
+  left: 2%;
+  top: 2.5%;
+  width: 20.5%;
+  --fig-h: 74px;
+}
+
+.snode-radxa {
+  left: 34.5%;
+  top: 2%;
+  width: 36%;
+  --fig-h: 122px;
+}
+
+.snode-servo {
+  left: 3%;
+  top: 38.5%;
+  width: 18.5%;
+  --fig-h: 86px;
+}
+
+.snode-lipo {
+  left: 8%;
+  top: 73.5%;
+  width: 23%;
+  --fig-h: 64px;
+}
+
+.snode-esc {
+  left: 45.5%;
+  top: 54%;
+  width: 22%;
+  --fig-h: 104px;
+}
+
+.snode-motor {
+  right: 2%;
+  top: 31%;
+  width: 17%;
+  --fig-h: 148px;
+}
+
+/* Ports and pin heads */
+.sports {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  pointer-events: none;
+}
+
+.sports-right {
+  right: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.sports-left {
+  left: -1px;
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sports-top {
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sports-bottom {
+  bottom: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.sport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sports-right .sport {
+  flex-direction: row;
+}
+
+.sports-left .sport {
+  flex-direction: row-reverse;
+}
+
+.sports-top .sport {
+  flex-direction: column-reverse;
+  gap: 3px;
+}
+
+.sports-bottom .sport {
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sport-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-soft);
+  background: var(--paper);
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s var(--ease);
+}
+
+.sports-right .sport-dot {
+  margin-right: -4.5px;
+}
+
+.sports-left .sport-dot {
+  margin-left: -4.5px;
+}
+
+.sports-top .sport-dot {
+  margin-top: -4.5px;
+}
+
+.sports-bottom .sport-dot {
+  margin-bottom: -4.5px;
+}
+
+.sport.is-on .sport-dot {
+  background: var(--pin);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2.5px var(--paper);
+  transform: scale(1.12);
+}
+
+.sport-label {
+  padding: 1.5px 4px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 8px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  transition:
+    color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.sport.is-on .sport-label {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.schematic-sheet {
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  z-index: 1;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  opacity: 0.75;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.schematic-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 12px;
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.schematic-legend-title {
+  color: var(--ink);
+}
+
+.schematic-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.schematic-swatches {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.schematic-swatches i {
+  display: block;
+  width: 14px;
+  height: 3px;
+}
+
+.schematic-legend-count {
+  margin-left: auto;
+  color: var(--ink-soft);
+}
+
+.schematic-section .schematic-outro {
+  padding-top: 0;
+  padding-bottom: 84px;
+}
+
+.schematic-outro .software-bar {
+  margin-top: 0;
 }
 
 .software-bar {
@@ -1849,10 +2233,6 @@ p {
     grid-template-columns: 1fr;
   }
 
-  .hardware-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .footer-head {
     grid-template-columns: 1fr;
     gap: 28px;
@@ -2129,10 +2509,6 @@ p {
     font-size: 22px;
   }
 
-  .hardware-grid {
-    grid-template-columns: 1fr;
-  }
-
   .software-bar {
     padding: 14px;
   }
@@ -2252,6 +2628,416 @@ p {
 
   .build-copy p {
     -webkit-line-clamp: 3;
+  }
+}
+
+/* --- Schematics: responsive --- */
+
+@media (min-width: 981px) and (max-height: 760px) {
+  .schematic-head .section-label {
+    margin-bottom: 6px;
+  }
+
+  .schematic-head-row {
+    grid-template-columns: 1fr;
+    margin-bottom: 10px;
+    gap: 0;
+  }
+
+  .schematic-head-row p {
+    display: none;
+  }
+
+  .schematic-title {
+    font-size: clamp(28px, 3vw, 40px);
+  }
+
+  .schematic-stage {
+    height: clamp(524px, calc(100svh - 232px), 566px);
+  }
+
+  .snode-lidar {
+    --fig-h: 68px;
+  }
+
+  .snode-radxa {
+    --fig-h: 110px;
+  }
+
+  .snode-servo {
+    top: 39.5%;
+    --fig-h: 76px;
+  }
+
+  .snode-lipo {
+    top: 74.5%;
+    --fig-h: 50px;
+  }
+
+  .snode-esc {
+    --fig-h: 88px;
+  }
+
+  .snode-motor {
+    --fig-h: 130px;
+  }
+
+  .schematic-legend {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 980px) {
+  .schematic-track {
+    height: 300vh;
+  }
+
+  .schematic-head .section-label {
+    margin-bottom: 10px;
+  }
+
+  .schematic-head-row {
+    gap: 24px;
+    margin-bottom: 12px;
+  }
+
+  .schematic-head-row p {
+    font-size: 12.5px;
+    line-height: 1.38;
+  }
+
+  .schematic-title {
+    font-size: clamp(28px, 4vw, 38px);
+  }
+
+  .schematic-stage {
+    height: auto;
+  }
+
+  .schematic-bar {
+    flex-basis: 32px;
+    gap: 10px;
+    padding: 0 12px;
+    font-size: 8.5px;
+  }
+
+  .schematic-board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'lidar radxa'
+      'servo esc'
+      'lipo motor';
+    gap: 28px 24px;
+    padding: 14px 24px 10px;
+    align-items: stretch;
+  }
+
+  .snode {
+    position: relative;
+    inset: auto;
+    width: auto;
+  }
+
+  .snode-lidar {
+    grid-area: lidar;
+    --fig-h: 68px;
+  }
+
+  .snode-radxa {
+    grid-area: radxa;
+    --fig-h: 78px;
+  }
+
+  .snode-servo {
+    grid-area: servo;
+    --fig-h: 56px;
+  }
+
+  .snode-esc {
+    grid-area: esc;
+    --fig-h: 56px;
+  }
+
+  .snode-lipo {
+    grid-area: lipo;
+    --fig-h: 50px;
+  }
+
+  .snode-motor {
+    grid-area: motor;
+    --fig-h: 78px;
+  }
+
+  .schematic-sheet,
+  .schematic-legend {
+    display: none;
+  }
+
+  .schematic-section .schematic-outro {
+    padding-bottom: 68px;
+  }
+}
+
+@media (min-width: 681px) and (max-width: 900px) {
+  .schematic-head-row p {
+    display: none;
+  }
+}
+
+@media (min-width: 681px) and (max-width: 980px) and (min-height: 900px) {
+  .schematic-head-row {
+    margin-bottom: 18px;
+  }
+
+  .schematic-head-row p {
+    display: block;
+  }
+
+  .schematic-board {
+    gap: 36px 34px;
+    padding: 26px 34px 20px;
+  }
+
+  .snode-lidar {
+    --fig-h: 96px;
+  }
+
+  .snode-radxa {
+    --fig-h: 118px;
+  }
+
+  .snode-servo {
+    --fig-h: 84px;
+  }
+
+  .snode-esc {
+    --fig-h: 84px;
+  }
+
+  .snode-lipo {
+    --fig-h: 68px;
+  }
+
+  .snode-motor {
+    --fig-h: 116px;
+  }
+}
+
+@media (max-width: 680px) {
+  .schematic-head .section-label {
+    margin-bottom: 8px;
+  }
+
+  .schematic-head-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-bottom: 10px;
+  }
+
+  .schematic-head-row p {
+    display: none;
+  }
+
+  .schematic-title {
+    font-size: 26px;
+  }
+
+  .schematic-bar {
+    flex-basis: 30px;
+    padding: 0 10px;
+    font-size: 8px;
+    gap: 8px;
+  }
+
+  .schematic-bar-title {
+    display: none;
+  }
+
+  .schematic-status {
+    margin-left: 0;
+  }
+
+  .schematic-pct {
+    margin-left: auto;
+    flex-basis: auto;
+  }
+
+  .schematic-board {
+    gap: 36px 20px;
+    padding: 26px 10px 18px;
+  }
+
+  .snode {
+    padding: 7px 8px 8px;
+  }
+
+  .snode.has-top {
+    padding-top: 24px;
+  }
+
+  .snode.has-bottom {
+    padding-bottom: 24px;
+  }
+
+  .snode-head {
+    gap: 5px;
+    padding-bottom: 4px;
+  }
+
+  .snode-index {
+    font-size: 7.5px;
+  }
+
+  .snode-name {
+    font-size: 10.5px;
+    letter-spacing: -0.02em;
+  }
+
+  .snode-figure {
+    padding: 6px 2px 5px;
+  }
+
+  .snode-foot {
+    font-size: 7px;
+    padding-top: 4px;
+    letter-spacing: 0;
+  }
+
+  .snode-lidar {
+    --fig-h: 72px;
+  }
+
+  .snode-radxa {
+    --fig-h: 84px;
+  }
+
+  .snode-servo {
+    --fig-h: 58px;
+  }
+
+  .snode-esc {
+    --fig-h: 56px;
+  }
+
+  .snode-lipo {
+    --fig-h: 48px;
+  }
+
+  .snode-motor {
+    --fig-h: 82px;
+  }
+
+  .sport {
+    gap: 3px;
+  }
+
+  .sport-label {
+    padding: 1px 2.5px;
+    font-size: 6.2px;
+    letter-spacing: 0;
+  }
+
+  .sport-dot {
+    width: 8px;
+    height: 8px;
+    border-width: 1.2px;
+  }
+
+  .sports-right .sport-dot {
+    margin-right: -4px;
+  }
+
+  .sports-left .sport-dot {
+    margin-left: -4px;
+  }
+
+  .sports-top .sport-dot {
+    margin-top: -4px;
+  }
+
+  .sports-bottom .sport-dot {
+    margin-bottom: -4px;
+  }
+
+  .sports-right,
+  .sports-left {
+    gap: 3px;
+  }
+
+  .sports-top,
+  .sports-bottom {
+    gap: 4px;
+  }
+
+  .snode-radxa .sports-bottom {
+    max-width: calc(100% - 4px);
+    gap: 2px;
+  }
+
+  .snode-radxa .sport-label {
+    font-size: 5.8px;
+    padding: 1px 2px;
+  }
+
+  .sports-top .sport-label,
+  .sports-bottom .sport-label {
+    padding: 1px 2px;
+  }
+
+  .schematic-section .schematic-outro {
+    padding-bottom: 56px;
+  }
+}
+
+@media (max-width: 680px) and (max-height: 760px) {
+  .schematic-head .section-label {
+    margin-bottom: 4px;
+  }
+
+  .schematic-title {
+    font-size: 21px;
+  }
+
+  .schematic-head-row {
+    margin-bottom: 6px;
+  }
+
+  .schematic-bar {
+    flex-basis: 28px;
+  }
+
+  .schematic-board {
+    gap: 20px 20px;
+    padding: 18px 10px 12px;
+  }
+
+  .snode-lidar {
+    --fig-h: 52px;
+  }
+
+  .snode-radxa {
+    --fig-h: 60px;
+  }
+
+  .snode-servo {
+    --fig-h: 42px;
+  }
+
+  .snode-esc {
+    --fig-h: 40px;
+  }
+
+  .snode-lipo {
+    --fig-h: 34px;
+  }
+
+  .snode-motor {
+    --fig-h: 58px;
+  }
+
+  .snode-foot {
+    display: none;
   }
 }
 
