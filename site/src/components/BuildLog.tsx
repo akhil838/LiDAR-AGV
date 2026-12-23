@@ -81,12 +81,11 @@ export function BuildLog() {
           </div>
 
           <div className="build-foot mono">
-            <span className="build-live">
-              <span className="build-live-dot" aria-hidden="true" />
-              {active >= 6 ? 'SYSTEM ONLINE' : 'ASSEMBLY IN PROGRESS'}
-            </span>
-            <span className="build-hint">
-              {active >= 6 ? 'SCROLL ON FOR THE RESULTS' : 'KEEP SCROLLING TO ASSEMBLE'}
+            <span className="build-scroll-cue">
+              <span>Scroll down</span>
+              <svg className="build-scroll-arrow" viewBox="0 0 14 12" aria-hidden="true">
+                <path d="M7 0v10M2.5 5.5 7 10l4.5-4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
             </span>
           </div>
         </div>

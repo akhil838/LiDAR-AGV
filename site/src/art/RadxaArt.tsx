@@ -106,9 +106,6 @@ export function RadxaArt({ active }: ArtProps) {
       <text className="art-silk is-mute" x="432" y="170" textAnchor="end" fontSize="7.5">
         REV 1.0
       </text>
-      <text className="art-silk is-mute" x="60" y="108" fontSize="7.5">
-        5V / 3A
-      </text>
 
       {/* header strips */}
       <rect x="0" y="44" width="28" height="88" rx="3" fill={DARK} stroke={INK} strokeWidth="1.3" />

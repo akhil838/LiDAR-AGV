@@ -1010,7 +1010,7 @@ p {
 
 .build-foot {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   gap: 16px;
   padding: 0 32px 26px;
   font-size: 9.5px;
@@ -1019,28 +1019,32 @@ p {
   color: var(--chalk-muted);
 }
 
-.build-live {
+.build-scroll-cue {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  color: var(--chalk);
+  gap: 7px;
+  color: var(--chalk-muted);
+  letter-spacing: 0.18em;
 }
 
-.build-live-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  background: var(--accent);
-  animation: blink 1.6s steps(2, start) infinite;
+.build-scroll-arrow {
+  width: 13px;
+  height: 11px;
+  color: var(--accent);
+  animation: cue-drop 1.8s ease-in-out infinite;
 }
 
-.build-hint {
-  color: #77746d;
-}
+@keyframes cue-drop {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.65;
+  }
 
-@keyframes blink {
   50% {
-    opacity: 0.25;
+    transform: translateY(3px);
+    opacity: 1;
   }
 }
 
@@ -1523,40 +1527,6 @@ p {
   text-overflow: ellipsis;
 }
 
-.schematic-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 0 auto;
-  white-space: nowrap;
-  color: var(--ink-soft);
-}
-
-.schematic-led {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  transition:
-    background-color 0.3s ease,
-    box-shadow 0.3s ease;
-}
-
-.schematic-status.is-done {
-  color: var(--ink);
-}
-
-.schematic-status.is-done .schematic-led {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px rgba(30, 142, 90, 0.18);
-}
-
-.schematic-pct {
-  flex: 0 0 34px;
-  text-align: right;
-  color: var(--ink);
-}
-
 .schematic-progress {
   flex: 0 0 3px;
   background: var(--paper-3);
@@ -1571,6 +1541,7 @@ p {
 }
 
 .schematic-board {
+  --u: 0.148%;
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
@@ -1591,28 +1562,48 @@ p {
 .snode {
   position: absolute;
   z-index: 2;
+  width: calc(var(--mm) * var(--u));
   display: flex;
   flex-direction: column;
-  padding: 8px 10px 9px;
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
 }
 
-.snode.has-top {
-  padding-top: 26px;
+.snode-lidar { --mm: 119.5; }
+.snode-radxa { --mm: 88.6; }
+.snode-motor { --mm: 28; }
+.snode-esc { --mm: 28.2; }
+.snode-servo { --mm: 20; }
+.snode-lipo { --mm: 145; }
+
+.snode-figure {
+  position: relative;
+  width: 100%;
+  padding: 4px 0 2px;
 }
 
-.snode.has-bottom {
-  padding-bottom: 26px;
+.snode-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
 .snode-head {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
   display: flex;
   align-items: baseline;
+  justify-content: center;
   gap: 7px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line);
+  width: max-content;
+  transform: translateX(-50%);
+  text-align: center;
 }
 
 .snode-index {
@@ -1623,180 +1614,158 @@ p {
 
 .snode-name {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.15;
   font-weight: 500;
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
-.snode-figure {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 7px 4px 6px;
-}
-
-.snode-figure img {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: var(--fig-h, 92px);
-  max-height: var(--fig-h, 92px);
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
 .snode-foot {
-  padding-top: 4px;
-  border-top: 1px solid var(--line);
-  font-size: 8.5px;
+  position: absolute;
+  top: calc(100% + 17px);
+  left: 50%;
+  width: max-content;
+  max-width: 100%;
+  transform: translateX(-50%);
+  font-size: 8px;
   line-height: 1.35;
   letter-spacing: 0.01em;
   color: var(--ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: center;
 }
 
+@media (min-width: 981px) {
 /* Desktop node placement around the Radxa hub */
+.snode-servo {
+  left: 3%;
+  top: 3%;
+}
+
 .snode-lidar {
-  left: 2%;
-  top: 2.5%;
-  width: 20.5%;
-  --fig-h: 74px;
+  left: 19%;
+  top: 2%;
+}
+
+/* LiDAR caption sits in the open space above the Radxa */
+.snode-lidar .snode-head,
+.snode-lidar .snode-foot {
+  left: calc(100% + 12px);
+  transform: none;
+  justify-content: flex-start;
+  text-align: left;
+  width: max-content;
+  max-width: 180px;
+}
+
+.snode-lidar .snode-head {
+  top: 8px;
+}
+
+.snode-lidar .snode-foot {
+  top: 23px;
+}
+
+/* Narrow servo: caption stacks in the gap between servo and LiDAR */
+.snode-servo .snode-head {
+  top: 0;
+  left: calc(100% + 10px);
+  transform: none;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 2px 5px;
+  width: 104px;
+  max-width: 104px;
+  text-align: left;
+}
+
+.snode-servo .snode-name {
+  font-size: 11px;
+  white-space: normal;
+}
+
+.snode-servo .snode-foot {
+  top: 38px;
+  left: calc(100% + 10px);
+  transform: none;
+  width: 100px;
+  max-width: 100px;
+  text-align: left;
 }
 
 .snode-radxa {
-  left: 34.5%;
-  top: 2%;
-  width: 36%;
-  --fig-h: 122px;
+  left: 24%;
+  top: 44%;
 }
 
-.snode-servo {
-  left: 3%;
-  top: 38.5%;
-  width: 18.5%;
-  --fig-h: 86px;
-}
-
-.snode-lipo {
-  left: 8%;
-  top: 73.5%;
-  width: 23%;
-  --fig-h: 64px;
-}
-
-.snode-esc {
-  left: 45.5%;
-  top: 54%;
-  width: 22%;
-  --fig-h: 104px;
+.snode-radxa .snode-foot {
+  width: max-content;
+  max-width: 220px;
 }
 
 .snode-motor {
-  right: 2%;
-  top: 31%;
-  width: 17%;
-  --fig-h: 148px;
+  left: 66%;
+  top: 1.4%;
 }
 
-/* Ports and pin heads */
-.sports {
+.snode-esc {
+  left: 66%;
+  top: 19.5%;
+}
+
+.snode-lipo {
+  left: 50%;
+  top: 71%;
+}
+
+/* Captions for the right-hand column sit beside the parts */
+.snode-motor .snode-head,
+.snode-esc .snode-head,
+.snode-lipo .snode-head {
+  top: 4px;
+  left: calc(100% + 10px);
+  transform: none;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.snode-motor .snode-foot,
+.snode-esc .snode-foot,
+.snode-lipo .snode-foot {
+  top: 19px;
+  left: calc(100% + 10px);
+  transform: none;
+  width: max-content;
+  max-width: 220px;
+  text-align: left;
+}
+
+}
+
+/* Ports sit on the exact pin/wire of the drawing */
+.sport {
   position: absolute;
   z-index: 3;
-  display: flex;
+  width: 0;
+  height: 0;
   pointer-events: none;
 }
 
-.sports-right {
-  right: -1px;
-  top: 50%;
-  transform: translateY(-50%);
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.sports-left {
-  left: -1px;
-  top: 50%;
-  transform: translateY(-50%);
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.sports-top {
-  top: -1px;
-  left: 50%;
-  transform: translateX(-50%);
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.sports-bottom {
-  bottom: -1px;
-  left: 50%;
-  transform: translateX(-50%);
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.sport {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sports-right .sport {
-  flex-direction: row;
-}
-
-.sports-left .sport {
-  flex-direction: row-reverse;
-}
-
-.sports-top .sport {
-  flex-direction: column-reverse;
-  gap: 3px;
-}
-
-.sports-bottom .sport {
-  flex-direction: column;
-  gap: 3px;
-}
-
 .sport-dot {
-  flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
+  --d: calc(7px * var(--pin-scale, 1));
+  position: absolute;
+  left: calc(var(--d) / -2);
+  top: calc(var(--d) / -2);
+  width: var(--d);
+  height: var(--d);
   border-radius: 50%;
-  border: 1.5px solid var(--ink-soft);
+  border: clamp(0.45px, calc(var(--d) * 0.15), 1.2px) solid var(--ink-soft);
   background: var(--paper);
   transition:
     background-color 0.25s ease,
     border-color 0.25s ease,
     box-shadow 0.25s ease,
     transform 0.25s var(--ease);
-}
-
-.sports-right .sport-dot {
-  margin-right: -4.5px;
-}
-
-.sports-left .sport-dot {
-  margin-left: -4.5px;
-}
-
-.sports-top .sport-dot {
-  margin-top: -4.5px;
-}
-
-.sports-bottom .sport-dot {
-  margin-bottom: -4.5px;
 }
 
 .sport.is-on .sport-dot {
@@ -1806,23 +1775,81 @@ p {
   transform: scale(1.12);
 }
 
+/* Dense headers keep colored fills but never grow into their neighbours. */
+.sport.is-dense.is-on .sport-dot {
+  box-shadow: none;
+  transform: none;
+}
+
 .sport-label {
-  padding: 1.5px 4px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font-size: 8px;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
+  position: absolute;
+  font-size: 6.5px;
+  line-height: 1;
+  letter-spacing: 0.02em;
   color: var(--ink-muted);
   white-space: nowrap;
-  transition:
-    color 0.25s ease,
-    border-color 0.25s ease;
+  text-shadow:
+    0 0 2px var(--paper),
+    0 0 2px var(--paper),
+    0 0 3px var(--paper);
+  transition: color 0.25s ease;
 }
 
 .sport.is-on .sport-label {
   color: var(--ink);
-  border-color: var(--line-strong);
+}
+
+/* Narrow desktops shrink dense pin dots so neighbouring pads never merge. */
+@media (min-width: 981px) and (max-width: 1240px) {
+  .sport.is-dense .sport-dot {
+    --d: calc(5.2px * var(--pin-scale, 1));
+  }
+}
+
+.sport-lbl-top .sport-label {
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.sport-lbl-bottom .sport-label {
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.sport-lbl-left .sport-label {
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.sport-lbl-right .sport-label {
+  left: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Vertical labels on dense headers */
+.sport.is-vert .sport-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.sport.is-vert.sport-lbl-bottom .sport-label {
+  top: calc(5px + var(--stagger) * 15px);
+  left: 50%;
+  translate: -3.5px 0;
+}
+
+.sport.is-vert.sport-lbl-top .sport-label {
+  bottom: calc(5px + var(--stagger) * 15px);
+  left: 50%;
+  translate: -3.5px 0;
+}
+
+.schematic-key {
+  display: none;
 }
 
 .schematic-sheet {
@@ -2368,10 +2395,6 @@ p {
     font-size: 9px;
   }
 
-  .build-hint {
-    display: none;
-  }
-
   .photo-grid {
     grid-template-columns: repeat(6, 1fr);
   }
@@ -2696,40 +2719,21 @@ p {
     height: clamp(524px, calc(100svh - 232px), 566px);
   }
 
-  .snode-lidar {
-    --fig-h: 68px;
-  }
-
-  .snode-radxa {
-    --fig-h: 110px;
-  }
-
-  .snode-servo {
-    top: 39.5%;
-    --fig-h: 76px;
-  }
-
-  .snode-lipo {
-    top: 74.5%;
-    --fig-h: 50px;
-  }
-
-  .snode-esc {
-    --fig-h: 88px;
-  }
-
-  .snode-motor {
-    --fig-h: 130px;
-  }
-
   .schematic-legend {
     margin-top: 8px;
   }
 }
 
+/* Mobile / tablet: parts flow in a compact two-column grid, same true scale */
 @media (max-width: 980px) {
   .schematic-track {
-    height: 300vh;
+    height: 260vh;
+  }
+
+  .schematic-sticky {
+    height: auto;
+    min-height: 100svh;
+    overflow: visible;
   }
 
   .schematic-head .section-label {
@@ -2762,15 +2766,17 @@ p {
   }
 
   .schematic-board {
+    --pxmm: min(1.9px, calc(100vw / 360));
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-template-areas:
-      'lidar radxa'
-      'servo esc'
-      'lipo motor';
-    gap: 28px 24px;
-    padding: 14px 24px 10px;
-    align-items: stretch;
+      'radxa lidar'
+      'motor servo'
+      'esc lipo';
+    gap: 44px 20px;
+    padding: 60px 18px 22px;
+    align-items: center;
+    justify-items: center;
   }
 
   .snode {
@@ -2779,34 +2785,78 @@ p {
     width: auto;
   }
 
+  .snode-figure {
+    width: calc(var(--mm) * var(--pxmm));
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 0;
+  }
+
+  .snode-head,
+  .snode-foot,
+  .sport-label {
+    display: none;
+  }
+
+  .schematic-key {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 14px;
+    width: 100%;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+
+  .schematic-key-item {
+    display: flex;
+    gap: 7px;
+    align-items: baseline;
+    white-space: nowrap;
+  }
+
+  .schematic-key-item i {
+    font-style: normal;
+    color: var(--accent);
+  }
+
   .snode-lidar {
     grid-area: lidar;
-    --fig-h: 68px;
   }
 
   .snode-radxa {
     grid-area: radxa;
-    --fig-h: 78px;
   }
 
   .snode-servo {
     grid-area: servo;
-    --fig-h: 56px;
   }
 
   .snode-esc {
     grid-area: esc;
-    --fig-h: 56px;
   }
 
   .snode-lipo {
     grid-area: lipo;
-    --fig-h: 50px;
   }
 
   .snode-motor {
     grid-area: motor;
-    --fig-h: 78px;
+  }
+
+  .sport-dot {
+    --d: calc(5px * var(--pin-scale, 1));
+    border-width: clamp(0.25px, calc(var(--d) * 0.15), 1px);
+  }
+
+  .sport.is-on .sport-dot {
+    box-shadow: none;
+    transform: none;
   }
 
   .schematic-sheet,
@@ -2835,36 +2885,16 @@ p {
   }
 
   .schematic-board {
-    gap: 36px 34px;
-    padding: 26px 34px 20px;
-  }
-
-  .snode-lidar {
-    --fig-h: 96px;
-  }
-
-  .snode-radxa {
-    --fig-h: 118px;
-  }
-
-  .snode-servo {
-    --fig-h: 84px;
-  }
-
-  .snode-esc {
-    --fig-h: 84px;
-  }
-
-  .snode-lipo {
-    --fig-h: 68px;
-  }
-
-  .snode-motor {
-    --fig-h: 116px;
+    gap: 48px 34px;
+    padding: 64px 34px 24px;
   }
 }
 
 @media (max-width: 680px) {
+  .schematic-board {
+    --pxmm: min(1.9px, calc(100vw / 355));
+  }
+
   .schematic-head .section-label {
     margin-bottom: 8px;
   }
@@ -2890,39 +2920,9 @@ p {
     gap: 8px;
   }
 
-  .schematic-bar-title {
-    display: none;
-  }
-
-  .schematic-status {
-    margin-left: 0;
-  }
-
-  .schematic-pct {
-    margin-left: auto;
-    flex-basis: auto;
-  }
-
   .schematic-board {
-    gap: 36px 20px;
-    padding: 26px 10px 18px;
-  }
-
-  .snode {
-    padding: 7px 8px 8px;
-  }
-
-  .snode.has-top {
-    padding-top: 24px;
-  }
-
-  .snode.has-bottom {
-    padding-bottom: 24px;
-  }
-
-  .snode-head {
-    gap: 5px;
-    padding-bottom: 4px;
+    gap: 44px 18px;
+    padding: 62px 10px 18px;
   }
 
   .snode-index {
@@ -2930,99 +2930,7 @@ p {
   }
 
   .snode-name {
-    font-size: 10.5px;
-    letter-spacing: -0.02em;
-  }
-
-  .snode-figure {
-    padding: 6px 2px 5px;
-  }
-
-  .snode-foot {
-    font-size: 7px;
-    padding-top: 4px;
-    letter-spacing: 0;
-  }
-
-  .snode-lidar {
-    --fig-h: 72px;
-  }
-
-  .snode-radxa {
-    --fig-h: 84px;
-  }
-
-  .snode-servo {
-    --fig-h: 58px;
-  }
-
-  .snode-esc {
-    --fig-h: 56px;
-  }
-
-  .snode-lipo {
-    --fig-h: 48px;
-  }
-
-  .snode-motor {
-    --fig-h: 82px;
-  }
-
-  .sport {
-    gap: 3px;
-  }
-
-  .sport-label {
-    padding: 1px 2.5px;
-    font-size: 6.2px;
-    letter-spacing: 0;
-  }
-
-  .sport-dot {
-    width: 8px;
-    height: 8px;
-    border-width: 1.2px;
-  }
-
-  .sports-right .sport-dot {
-    margin-right: -4px;
-  }
-
-  .sports-left .sport-dot {
-    margin-left: -4px;
-  }
-
-  .sports-top .sport-dot {
-    margin-top: -4px;
-  }
-
-  .sports-bottom .sport-dot {
-    margin-bottom: -4px;
-  }
-
-  .sports-right,
-  .sports-left {
-    gap: 3px;
-  }
-
-  .sports-top,
-  .sports-bottom {
-    gap: 4px;
-  }
-
-  .snode-radxa .sports-bottom {
-    max-width: calc(100% - 4px);
-    gap: 2px;
-  }
-
-  .snode-radxa .sport-label {
-    font-size: 5.8px;
-    padding: 1px 2px;
-  }
-
-  .sports-top .sport-label,
-  .sports-bottom .sport-label {
-    padding: 1px 2px;
+    font-size: 10px;
   }
 
   .schematic-section .schematic-outro {
@@ -3030,54 +2938,9 @@ p {
   }
 }
 
-@media (max-width: 680px) and (max-height: 760px) {
-  .schematic-head .section-label {
-    margin-bottom: 4px;
-  }
-
-  .schematic-title {
-    font-size: 21px;
-  }
-
-  .schematic-head-row {
-    margin-bottom: 6px;
-  }
-
-  .schematic-bar {
-    flex-basis: 28px;
-  }
-
-  .schematic-board {
-    gap: 20px 20px;
-    padding: 18px 10px 12px;
-  }
-
-  .snode-lidar {
-    --fig-h: 52px;
-  }
-
-  .snode-radxa {
-    --fig-h: 60px;
-  }
-
-  .snode-servo {
-    --fig-h: 42px;
-  }
-
-  .snode-esc {
-    --fig-h: 40px;
-  }
-
-  .snode-lipo {
-    --fig-h: 34px;
-  }
-
-  .snode-motor {
-    --fig-h: 58px;
-  }
-
-  .snode-foot {
-    display: none;
+@media (max-width: 300px) {
+  .schematic-key {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

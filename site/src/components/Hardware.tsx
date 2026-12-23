@@ -3,11 +3,9 @@ import type { CSSProperties } from 'react'
 import { motion, useMotionValueEvent, useScroll, useTransform } from 'motion/react'
 import type { MotionValue } from 'motion/react'
 import { HARDWARE } from '../data'
-import { C, SOFTWARE, WIRE_LANES, WIRE_RANGES, WIRES, curve, localT, portsFor, wireSides } from '../schematic'
-import type { CurveCtx, Pt, Rect, Side, WireDef } from '../schematic'
+import { C, SOFTWARE, WIRE_LANES, WIRE_RANGES, WIRES, localT, portsFor, wirePath } from '../schematic'
+import type { CurveCtx, Pt, Rect, WireDef } from '../schematic'
 import { Reveal, SectionLabel } from './Reveal'
-
-const SIDES: Side[] = ['left', 'right', 'top', 'bottom']
 
 const LEGEND = [
   { label: '5V / +', colors: [C.pwr] },
@@ -44,35 +42,35 @@ type WireProps = {
   progress: MotionValue<number>
 }
 
-function Wire({ d, color, width, start, end, progress }: WireProps) {
+function useWireMotion(progress: MotionValue<number>, start: number, end: number) {
   const eased = useTransform(progress, (v) => easeInOutCubic(Math.min(1, Math.max(0, (v - start) / (end - start)))))
   const offset = useTransform(eased, (v) => 1 - v)
   const opacity = useTransform(eased, (v) => (v > 0.001 ? 1 : 0))
-  const pad = width + 5
+  return { offset, opacity }
+}
+
+type WirePartProps = (
+  | (Omit<WireProps, 'color' | 'width'> & { kind: 'halo'; width: number })
+  | (WireProps & { kind: 'core' })
+) & { pad: number }
+
+function WirePart(props: WirePartProps) {
+  const { d, kind, start, end, progress, pad } = props
+  const { offset, opacity } = useWireMotion(progress, start, end)
+  const width = props.width
+  const stroke = kind === 'halo' ? 'var(--paper)' : props.color
   return (
-    <g>
-      <motion.path
-        d={d}
-        fill="none"
-        stroke="var(--paper)"
-        strokeWidth={pad}
-        strokeLinecap="round"
-        pathLength={1}
-        strokeDasharray="1 1"
-        style={{ strokeDashoffset: offset, opacity }}
-      />
-      <motion.path
-        d={d}
-        fill="none"
-        stroke={color}
-        strokeWidth={width}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        pathLength={1}
-        strokeDasharray="1 1"
-        style={{ strokeDashoffset: offset, opacity }}
-      />
-    </g>
+    <motion.path
+      d={d}
+      fill="none"
+      stroke={stroke}
+      strokeWidth={kind === 'halo' ? width + pad * 2 : width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      pathLength={1}
+      strokeDasharray="1 1"
+      style={{ strokeDashoffset: offset, opacity }}
+    />
   )
 }
 
@@ -113,8 +111,7 @@ export function Hardware() {
       const a = pts[w.from]
       const b = pts[w.to]
       if (!a || !b) return
-      const [sa, sb] = wireSides(w, compact)
-      next[w.id] = curve(a, b, sa, sb, WIRE_LANES.get(w.id) ?? 0.5, ctx)
+      next[w.id] = wirePath(w, a, b, WIRE_LANES.get(w.id) ?? 0.5, ctx)
     }
     setPaths((prev) => {
       let same = true
@@ -152,8 +149,8 @@ export function Hardware() {
     }
   }, [measure])
 
-  const wired = WIRES.filter((w) => localT(w.id, p) >= 0.995).length
-  const done = wired === WIRES.length
+  const wireWidth = (w: WireDef) => (compact ? w.width * 0.58 : w.width)
+  const wirePad = compact ? 2.4 : 2.5
   const activePorts = new Set<string>()
   for (const w of WIRES) {
     if (localT(w.id, p) >= 0.9) {
@@ -182,12 +179,7 @@ export function Hardware() {
 
             <div className="schematic-stage">
               <div className="schematic-bar mono">
-                <span className="schematic-bar-title">FIG. 03 — WIRING HARNESS · REV 05.1.2</span>
-                <span className={`schematic-status${done ? ' is-done' : ''}`} aria-live="polite">
-                  <i className="schematic-led" aria-hidden="true" />
-                  {done ? 'ALL 15 LINES CONNECTED' : wired > 0 ? `${wired} / 15 LINES ROUTED` : 'SCROLL TO ROUTE WIRES'}
-                </span>
-                <span className="schematic-pct">{String(Math.round(p * 100)).padStart(2, '0')}%</span>
+                <span className="schematic-bar-title">FIG. 03 — WIRING HARNESS</span>
               </div>
               <div className="schematic-progress" aria-hidden="true">
                 <motion.i style={{ scaleX: scrollYProgress }} />
@@ -195,59 +187,83 @@ export function Hardware() {
 
               <div className="schematic-board" ref={boardRef}>
                 <svg className="wire-layer" aria-hidden="true">
-                  {WIRES.map((w: WireDef) => {
-                    const d = paths[w.id]
-                    if (!d) return null
-                    const range = WIRE_RANGES.get(w.id) ?? [0, 1]
-                    return (
-                      <Wire
-                        key={w.id}
-                        d={d}
-                        color={w.color}
-                        width={w.width}
-                        start={range[0]}
-                        end={range[1]}
-                        progress={scrollYProgress}
-                      />
-                    )
-                  })}
+                  {/* Halos for every trace render first so a later halo never cuts an earlier colour. */}
+                  <g className="wire-halos">
+                    {WIRES.map((w: WireDef) => {
+                      const d = paths[w.id]
+                      if (!d) return null
+                      const range = WIRE_RANGES.get(w.id) ?? [0, 1]
+                      return (
+                        <WirePart
+                          key={w.id}
+                          kind="halo"
+                          d={d}
+                          width={wireWidth(w)}
+                          pad={wirePad}
+                          start={range[0]}
+                          end={range[1]}
+                          progress={scrollYProgress}
+                        />
+                      )
+                    })}
+                  </g>
+                  <g className="wire-cores">
+                    {WIRES.map((w: WireDef) => {
+                      const d = paths[w.id]
+                      if (!d) return null
+                      const range = WIRE_RANGES.get(w.id) ?? [0, 1]
+                      return (
+                        <WirePart
+                          key={w.id}
+                          kind="core"
+                          d={d}
+                          color={w.color}
+                          width={wireWidth(w)}
+                          pad={wirePad}
+                          start={range[0]}
+                          end={range[1]}
+                          progress={scrollYProgress}
+                        />
+                      )
+                    })}
+                  </g>
                 </svg>
 
                 {HARDWARE.map((part) => {
                   const ports = portsFor(part.id, compact)
-                  const hasTop = ports.some((x) => x.side === 'top')
-                  const hasBottom = ports.some((x) => x.side === 'bottom')
                   return (
-                    <article
-                      key={part.id}
-                      className={`snode snode-${part.id}${hasTop ? ' has-top' : ''}${hasBottom ? ' has-bottom' : ''}`}
-                    >
+                    <article key={part.id} className={`snode snode-${part.id}`}>
+                      <div className="snode-figure">
+                        <img src={part.img} alt={part.alt} draggable={false} onLoad={measure} />
+                        {ports.map((port) => (
+                          <span
+                            key={port.id}
+                            className={`sport sport-lbl-${port.labelSide ?? port.side}${
+                              port.vertical ? ' is-vert' : ''
+                            }${port.scale ? ' is-dense' : ''}${activePorts.has(port.id) ? ' is-on' : ''}`}
+                            style={
+                              {
+                                left: `${port.at.x * 100}%`,
+                                top: `${port.at.y * 100}%`,
+                                '--stagger': port.stagger ?? 0,
+                                '--pin-scale': compact && port.scale ? port.scale * 0.65 : (port.scale ?? 1),
+                              } as CSSProperties
+                            }
+                          >
+                            <i
+                              className="sport-dot"
+                              data-port={port.id}
+                              style={{ '--pin': port.color } as CSSProperties}
+                            />
+                            {port.label ? <span className="sport-label mono">{port.label}</span> : null}
+                          </span>
+                        ))}
+                      </div>
                       <div className="snode-head">
                         <span className="snode-index mono">{part.index}</span>
                         <h3 className="snode-name">{part.name}</h3>
                       </div>
-                      <div className="snode-figure">
-                        <img src={part.img} alt={part.alt} draggable={false} onLoad={measure} />
-                      </div>
                       <div className="snode-foot mono">{part.tag}</div>
-                      {SIDES.map((side) => {
-                        const sp = ports.filter((x) => x.side === side)
-                        if (!sp.length) return null
-                        return (
-                          <div key={side} className={`sports sports-${side}`}>
-                            {sp.map((port) => (
-                              <span key={port.id} className={`sport${activePorts.has(port.id) ? ' is-on' : ''}`}>
-                                <span className="sport-label mono">{port.label}</span>
-                                <i
-                                  className="sport-dot"
-                                  data-port={port.id}
-                                  style={{ '--pin': port.color } as CSSProperties}
-                                />
-                              </span>
-                            ))}
-                          </div>
-                        )
-                      })}
                     </article>
                   )
                 })}
@@ -255,6 +271,15 @@ export function Hardware() {
                 <span className="schematic-sheet mono" aria-hidden="true">
                   SHEET 1 / 1 · POWER → PERCEPTION → DRIVE
                 </span>
+
+                <div className="schematic-key mono">
+                  {HARDWARE.map((part) => (
+                    <span key={part.id} className="schematic-key-item">
+                      <i>{part.index}</i>
+                      {part.name}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
 
